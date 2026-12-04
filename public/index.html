@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Yard Master">
+<meta name="theme-color" content="#8fd3f4">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="icon" href="/icons/icon-192.png">
+<title>Yard Master</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+
+<div id="app">
+  <!-- Loading -->
+  <section id="loading" class="screen center">
+    <div class="chug" aria-hidden="true">🚂</div>
+    <p>Warming up the engine…</p>
+  </section>
+
+  <!-- Not set up on this device -->
+  <section id="nosign" class="screen center" hidden>
+    <div class="big-emoji" aria-hidden="true">🚦</div>
+    <h1>Yard Master</h1>
+    <p class="lead">Ask a grown-up to set up this device.</p>
+    <a class="btn small" href="/parent.html">Grown-ups</a>
+  </section>
+
+  <!-- Home -->
+  <section id="home" class="screen" hidden>
+    <header class="bar">
+      <a id="exit" class="chip" href="/parent.html" hidden>← Parent page</a>
+      <span class="spacer"></span>
+      <span class="chip score" id="score" aria-live="polite"></span>
+    </header>
+    <div class="home-body">
+      <h1 class="title"><span aria-hidden="true">🚂</span> Yard Master</h1>
+      <p class="hello" id="hello"></p>
+      <button id="getJob" class="btn huge go"><span aria-hidden="true">🎫</span> <span id="getJobText">Get a job!</span></button>
+      <div class="row">
+        <button id="openTrips" class="btn"><span aria-hidden="true">🗺️</span> My trips</button>
+      </div>
+      <p class="today" id="today"></p>
+    </div>
+    <div class="track" aria-hidden="true"><span class="loco">🚂</span><span>🚃</span><span>📦</span><span>🪵</span></div>
+    <a id="grownups" class="grownups" href="/parent.html">Grown-ups</a>
+  </section>
+
+  <!-- A job -->
+  <section id="job" class="screen" hidden>
+    <header class="bar">
+      <button class="chip" id="jobHome" aria-label="Home">🏠</button>
+      <span class="spacer"></span>
+      <button class="chip" id="reroll">↻ Different job</button>
+    </header>
+    <div class="ticket">
+      <div class="ticket-top">
+        <span class="stamp">JOB TICKET</span>
+        <div class="route" id="route"></div>
+      </div>
+      <div class="orders">
+        <p class="sentence" id="sentence"></p>
+        <button class="btn read" id="readIt"><span aria-hidden="true">🔊</span> Read it to me</button>
+        <p class="tip">Tap any word to hear it.</p>
+      </div>
+    </div>
+    <h2 class="steps-hd">Tap each one when it's done</h2>
+    <ol class="steps" id="steps"></ol>
+    <button id="deliver" class="btn huge go" disabled><span aria-hidden="true">📬</span> Delivered!</button>
+  </section>
+
+  <!-- Trips -->
+  <section id="trips" class="screen" hidden>
+    <header class="bar">
+      <button class="chip" id="tripsHome" aria-label="Home">🏠</button>
+      <span class="spacer"></span>
+      <span class="chip" id="tripCount"></span>
+    </header>
+    <h1 class="title small">City stamps</h1>
+    <div class="stamps" id="stamps"></div>
+    <h2 class="sub">My deliveries</h2>
+    <ul class="trip-list" id="tripList"></ul>
+  </section>
+
+  <!-- Hooray -->
+  <div id="hooray" class="overlay" hidden>
+    <div class="board">
+      <div class="big-emoji" aria-hidden="true">🎉</div>
+      <h2 id="hoorayText">Delivered!</h2>
+      <p id="hooraySub"></p>
+      <div class="row">
+        <button class="btn go" id="again">🎫 Next job</button>
+        <button class="btn" id="hoorayHome">🏠 Home</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirm" class="overlay" hidden>
+    <div class="board">
+      <h2>Get a different job?</h2>
+      <div class="row">
+        <button class="btn go" id="yesReroll">Yes</button>
+        <button class="btn" id="noReroll">No, keep this one</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" role="status" hidden></div>
+</div>
+
+<script type="module" src="/app.js"></script>

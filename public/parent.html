@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Yard Parents">
+<meta name="theme-color" content="#fffaf0">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="icon" href="/icons/icon-192.png">
+<title>Yard Master · Parents</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/parent.css">
+
+<main>
+  <!-- First visit ever: make the parent password and the first kid -->
+  <section id="setup" class="card narrow" hidden>
+    <h1>🚂 Welcome to Yard Master</h1>
+    <p>Set up your rail yard. This password is for grown-ups; your kid's device gets its own link.</p>
+    <form id="setupForm">
+      <label>Kid's name <input name="kidName" required maxlength="30" value="Charlie" autocomplete="off"></label>
+      <label>Parent password <input name="password" type="password" required minlength="6" autocomplete="new-password"></label>
+      <label>Password again <input name="password2" type="password" required minlength="6" autocomplete="new-password"></label>
+      <button class="primary">Set up</button>
+      <p class="err" id="setupErr"></p>
+    </form>
+  </section>
+
+  <section id="signin" class="card narrow" hidden>
+    <h1>🚂 Yard Master · Parents</h1>
+    <form id="signinForm">
+      <label>Parent password <input name="password" type="password" required autocomplete="current-password"></label>
+      <button class="primary">Sign in</button>
+      <p class="err" id="signinErr"></p>
+    </form>
+  </section>
+
+  <section id="main" hidden>
+    <header class="top">
+      <h1>🚂 Yard Master <span class="muted">Parents</span></h1>
+      <select id="kidPick" aria-label="Which kid" hidden></select>
+      <a class="btn" id="playHere" href="/">▶ Play here</a>
+    </header>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="progress" aria-selected="true">Progress</button>
+      <button role="tab" data-tab="engines">Engines</button>
+      <button role="tab" data-tab="cars">Cars</button>
+      <button role="tab" data-tab="places">Cities</button>
+      <button role="tab" data-tab="settings">Settings</button>
+    </nav>
+
+    <div id="tab-progress" class="tab">
+      <div class="tiles" id="tiles"></div>
+      <div class="card">
+        <h2 id="chartTitle">Deliveries, last 14 days</h2>
+        <div class="chart" id="chart" role="img"></div>
+      </div>
+      <div class="two">
+        <div class="card"><h2>Cities visited</h2><div id="visited" class="chips"></div></div>
+        <div class="card"><h2>Cargo delivered</h2><div id="cargo" class="chips"></div></div>
+      </div>
+      <div class="card">
+        <h2>Recent jobs</h2>
+        <div class="scroll"><table id="recent"><thead><tr><th>When</th><th>Job</th><th>Engine</th><th>Time</th><th></th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+
+    <div id="tab-engines" class="tab" hidden>
+      <div class="card">
+        <h2>Add an engine</h2>
+        <p class="muted">Take a picture of one of your trains' engines. The app picks one of these for each job.</p>
+        <form id="addEngine" class="inline">
+          <input name="name" placeholder="Name, e.g. Red engine" required maxlength="40">
+          <label class="file">📷 Picture <input name="photo" type="file" accept="image/*"></label>
+          <span class="preview" id="enginePreview"></span>
+          <button class="primary">Add engine</button>
+        </form>
+      </div>
+      <div class="grid" id="engines"></div>
+    </div>
+
+    <div id="tab-cars" class="tab" hidden>
+      <div class="card">
+        <h2>Letter cars</h2>
+        <div class="inline">
+          <label class="switch"><input type="checkbox" id="lettersOn"> Spell words with letter cars</label>
+          <label>How many of each letter <input type="number" id="lettersEach" min="1" max="9" class="num"></label>
+        </div>
+      </div>
+      <p class="muted">Set how many of each car you own. Cars that are switched off or set to 0 are never picked. Tap ✕ on cargo to remove it.</p>
+      <div class="grid wide" id="cars"></div>
+      <div class="card">
+        <h2>Add a kind of car</h2>
+        <form id="addCar" class="inline">
+          <input name="emoji" placeholder="🚃" maxlength="8" class="emoji">
+          <input name="name" placeholder="e.g. mail car" required maxlength="30">
+          <select name="prep"><option value="in">cargo goes IN it</option><option value="on">cargo goes ON it</option></select>
+          <button class="primary">Add</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="tab-places" class="tab" hidden>
+      <p class="muted">These start as the 20 cities we believe are on the Ticket to Ride First Journey board: check them against yours. Switch off any you don't want and add places inside a city (like "Grammy's Bakery") for pickups and drop-offs.</p>
+      <div class="card">
+        <form id="addCity" class="inline"><input name="name" placeholder="Add a city" required maxlength="40"><button class="primary">Add city</button></form>
+      </div>
+      <div class="grid wide" id="cities"></div>
+    </div>
+
+    <div id="tab-settings" class="tab" hidden>
+      <div id="kidsSettings"></div>
+      <div class="card">
+        <h2>Add another kid</h2>
+        <form id="addKid" class="inline"><input name="name" placeholder="Name" required maxlength="30"><button class="primary">Add</button></form>
+      </div>
+      <div class="card">
+        <h2>Parent password</h2>
+        <form id="pwForm" class="inline">
+          <input name="old" type="password" placeholder="Current password" required autocomplete="current-password">
+          <input name="password" type="password" placeholder="New password" minlength="6" required autocomplete="new-password">
+          <button>Change</button>
+        </form>
+      </div>
+      <button id="signout" class="link">Sign out</button>
+    </div>
+  </section>
+</main>
+<div id="toast" role="status" hidden></div>
+<div id="tip" class="tip" hidden></div>
+<script type="module" src="/parent.js"></script>

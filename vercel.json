@@ -1,0 +1,10 @@
+{
+  "rewrites": [
+    { "source": "/play/:token", "destination": "/play.html" },
+    { "source": "/api/(.*)", "destination": "/api/index?__route=$1" }
+  ],
+  "headers": [
+    { "source": "/api/((?!photos).*)", "headers": [{ "key": "Cache-Control", "value": "no-store" }] }
+  ],
+  "outputDirectory": "public"
+}

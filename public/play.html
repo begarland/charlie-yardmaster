@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yard Master</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+<section class="screen center">
+  <div class="chug" aria-hidden="true">🚂</div>
+  <p class="lead" id="msg">Setting up this device…</p>
+  <a class="btn small" id="go" href="/" hidden>Start</a>
+</section>
+<script type="module">
+// Opened from the link on the parent page: sign this device in as the kid, then go to the rail yard.
+import { api } from '/shared.js';
+const token = location.pathname.split('/').pop();
+try {
+  await api('claim', { method: 'POST', body: { token } });
+  location.replace('/');
+} catch (err) {
+  document.getElementById('msg').textContent = err.message;
+  document.querySelector('.chug').style.animation = 'none';
+}
+</script>
