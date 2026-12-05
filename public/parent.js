@@ -258,6 +258,7 @@ function renderSettings() {
         <label>Fewest cars in a job <select data-p="minCars">${n(p.minCars)}</select></label>
         <label>Most cars in a job <select data-p="maxCars">${n(p.maxCars)}</select></label>
         <label>Letter-car words <select data-p="word">${opt(0, 'Off', p.word)}${opt(3, '3 letters (cat)', p.word)}${opt(4, '4 letters (frog)', p.word)}</select></label>
+        <label>Letter-car job every <select data-p="wordEvery">${[2, 3, 4, 5].map(v => opt(v, v === 2 ? '2nd job' : v === 3 ? '3rd job' : v + 'th job', p.wordEvery)).join('')}</select></label>
         <label class="switch"><input type="checkbox" data-p="pictures"${p.pictures ? ' checked' : ''}> Show pictures next to the words</label>
         <label class="switch"><input type="checkbox" data-p="autoRead"${p.autoRead ? ' checked' : ''}> Read each new job aloud</label>
         <label class="switch"><input type="checkbox" data-p="places"${p.places ? ' checked' : ''}> Use places in cities (Grammy's Bakery)</label>

@@ -38,15 +38,18 @@ function renderJob() {
   const { job, kid } = state;
   $('route').innerHTML = `<span>${place(job.from)}</span><span class="arrow" aria-label="to">➜</span><span>${place(job.to)}</span>`;
   // The instructions, one tappable word at a time. Offsets let the reading voice light up each word.
-  let text = '', html = '';
+  let text = '';
+  const parts = [];
   job.words.forEach((t, i) => {
-    if (t.k === 'punct') { text += t.w; html += esc(t.w); return; }
-    if (text) { text += ' '; html += ' '; }
+    // A full stop or comma stays on the same line as the word before it.
+    if (t.k === 'punct') { text += t.w; if (parts.length) parts[parts.length - 1] = parts.at(-1).replace(/<\/span>$/, esc(t.w) + '</span>'); return; }
+    if (text) text += ' ';
     t.at = text.length; text += t.w;
     const pic = picHtml(t);
-    html += t.k ? `<span class="w k ${t.k}" data-i="${i}">${pic ? `<span class="pic">${pic}</span>` : ''}${esc(t.w)}</span>`
-                : `<span class="w" data-i="${i}">${esc(t.w)}</span>`;
+    parts.push(`<span class="nw">${t.k ? `<span class="w k ${t.k}" data-i="${i}">${pic ? `<span class="pic">${pic}</span>` : ''}${esc(t.w)}</span>`
+                : `<span class="w" data-i="${i}">${esc(t.w)}</span>`}</span>`);
   });
+  const html = parts.join(' ');
   job.spoken = text;
   $('sentence').innerHTML = html;
   $('sentence').classList.toggle('nopics', !kid.prefs.pictures);
@@ -63,17 +66,19 @@ function stepsOf(job) {
   steps.push(job.engine
     ? { key: 'engine', pics: engine?.photo ? `<img src="${photoUrl(engine.photo)}" alt="">` : '🚂', label: `Get <b>${esc(job.engine.name)}</b>`, say: `Get ${job.engine.name}.` }
     : { key: 'engine', pics: '🚂', label: 'Pick any engine', say: 'Pick any engine.' });
-  job.cars.forEach((c, i) => steps.push({
+  const letterStep = (word, emoji) => ({
+    key: 'word', pics: `🔤${emoji ? `<span>${esc(emoji)}</span>` : ''}`,
+    label: `Spell <b>${esc(word)}</b> with letter cars.<div class="letters">${[...word].map(ch => `<span class="letter" data-letter="${ch}">${ch}</span>`).join('')}</div>`,
+    say: `Spell ${word.toLowerCase()}. ${[...word].join(', ')}.`,
+  });
+  job.cars.forEach((c, i) => steps.push(c.letters ? letterStep(job.word, c.cargoEmoji) : {
     key: 'car' + i,
     pics: `${c.photo ? `<img src="${photoUrl(c.photo)}" alt="">` : esc(c.emoji)}<span>${esc(c.cargoEmoji)}</span>`,
     label: `Hook up the <b>${esc(c.name)}</b>.<br>Load the <b>${esc(c.cargo)}</b>.`,
     say: `Hook up the ${c.name}. Load the ${c.cargo}.`,
   }));
-  if (job.word) steps.push({
-    key: 'word', pics: '🔤',
-    label: `Spell <b>${esc(job.word)}</b> with letter cars.<div class="letters">${[...job.word].map(ch => `<span class="letter" data-letter="${ch}">${ch}</span>`).join('')}</div>`,
-    say: `Spell ${job.word.toLowerCase()}. ${[...job.word].join(', ')}.`,
-  });
+  // Jobs made before letter-car loads had the word as an extra step.
+  if (job.word && !job.cars.some(c => c.letters)) steps.push(letterStep(job.word));
   steps.push({ key: 'drive', pics: '🏁', label: `Drive to <b>${place(job.to, false)}</b>${job.to.place ? ` in <b>${esc(job.to.city)}</b>` : ''}!`,
     say: `Drive to ${job.to.place ? job.to.place + ' in ' : ''}${job.to.city}!` });
   return steps;
