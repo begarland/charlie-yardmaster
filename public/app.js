@@ -1,11 +1,12 @@
-import { $, esc, api, tz, photoUrl, say, hush, ding, whistle, confetti } from '/shared.js';
+import { $, esc, api, tz, photoUrl, say, hush, ding, whistle, confetti, tone } from '/shared.js';
+import { showWords, readWords, tapWords, stopReading } from '/words.js';
+import { openFlight, readFlight, forgetFlight, onFlightEvents } from '/flight.js';
 
 const kidParam = new URLSearchParams(location.search).get('kid');   // a parent playing as a kid
 const withKid = path => path + (path.includes('?') ? '&' : '?') + `tz=${encodeURIComponent(tz())}` + (kidParam ? `&kid=${encodeURIComponent(kidParam)}` : '');
 const body = (extra = {}) => ({ ...extra, kid: kidParam || undefined });
 
 let state = null;      // { kid, job, engines, stats, canExit }
-let reading = 0;       // bumps each time reading starts, so an old read stops highlighting
 
 function show(id) {
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
@@ -23,7 +24,8 @@ function renderHome() {
   $('score').textContent = `⭐ ${stats.done}`;
   $('score').setAttribute('aria-label', `${stats.done} deliveries`);
   $('today').textContent = stats.today ? `${stats.today} ${stats.today === 1 ? 'delivery' : 'deliveries'} today` : '';
-  $('getJobText').textContent = job ? 'Back to my job' : 'Get a job!';
+  $('trainText').textContent = job?.mode === 'train' ? 'Back to my train' : 'Train job';
+  $('planeText').textContent = job?.mode === 'plane' ? 'Back to my flight' : 'Fly a plane';
   $('exit').hidden = !state.canExit;
   $('grownups').hidden = state.canExit;
   document.title = `${kid.name}'s Yard Master`;
@@ -32,27 +34,11 @@ function renderHome() {
 
 // ---------- a job ----------
 const place = (p, city = true) => p.place ? `${esc(p.place)}${city ? `<small>in ${esc(p.city)}</small>` : ''}` : esc(p.city);
-const picHtml = t => t.p ? `<img src="${photoUrl(t.p)}" alt="">` : t.e ? esc(t.e) : t.k === 'city' ? '📍' : t.k === 'place' ? '🏠' : t.k === 'engine' ? '🚂' : '';
 
 function renderJob() {
   const { job, kid } = state;
   $('route').innerHTML = `<span>${place(job.from)}</span><span class="arrow" aria-label="to">➜</span><span>${place(job.to)}</span>`;
-  // The instructions, one tappable word at a time. Offsets let the reading voice light up each word.
-  let text = '';
-  const parts = [];
-  job.words.forEach((t, i) => {
-    // A full stop or comma stays on the same line as the word before it.
-    if (t.k === 'punct') { text += t.w; if (parts.length) parts[parts.length - 1] = parts.at(-1).replace(/<\/span>$/, esc(t.w) + '</span>'); return; }
-    if (text) text += ' ';
-    t.at = text.length; text += t.w;
-    const pic = picHtml(t);
-    parts.push(`<span class="nw">${t.k ? `<span class="w k ${t.k}" data-i="${i}">${pic ? `<span class="pic">${pic}</span>` : ''}${esc(t.w)}</span>`
-                : `<span class="w" data-i="${i}">${esc(t.w)}</span>`}</span>`);
-  });
-  const html = parts.join(' ');
-  job.spoken = text;
-  $('sentence').innerHTML = html;
-  $('sentence').classList.toggle('nopics', !kid.prefs.pictures);
+  showWords($('sentence'), job.words, { pictures: kid.prefs.pictures });
   renderSteps();
   show('job');
 }
@@ -105,71 +91,71 @@ $('steps').onclick = e => {
   if (!$('deliver').disabled) { whistle(); $('deliver').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 };
 
-// Reading aloud, lighting up each word as it is spoken (where the device can tell us).
-async function readJob() {
-  const my = ++reading, job = state.job;
-  const marks = job.words.filter(t => t.at !== undefined);
-  const light = i => document.querySelectorAll('#sentence .w').forEach(el => el.classList.toggle('reading', +el.dataset.i === i));
-  await say(job.spoken, { onWord: at => {
-    if (my !== reading) return;
-    const t = [...marks].reverse().find(m => m.at <= at);
-    if (t) light(job.words.indexOf(t));
-  } });
-  if (my === reading) light(-1);
-}
-$('readIt').onclick = readJob;
-$('sentence').onclick = e => {
-  const el = e.target.closest('.w');
-  if (!el) return;
-  reading++;
-  const t = state.job.words[+el.dataset.i];
-  el.classList.add('shown', 'reading');
-  setTimeout(() => el.classList.remove('reading'), 900);
-  say(t.k === 'word' ? `${t.w.toLowerCase()}. ${[...t.w].join(', ')}` : t.w, { rate: .8 });
-};
+$('readIt').onclick = () => readWords($('sentence'));
+tapWords($('sentence'));
 
-async function getJob() {
-  if (state.job) { renderJob(); return; }
-  say('Here comes your job!');   // speaking right away, inside the tap, lets the iPad talk later too
-  $('getJob').disabled = true;
+const showJob = () => state.job.mode === 'plane' ? (openFlight(state.job, state.kid, state.engines), show('flight')) : renderJob();
+const readNew = () => state.job.mode === 'plane' ? readFlight() : readWords($('sentence'));
+
+// Back to the open job of this kind, or a new one. (A new job of the other kind replaces an open one.)
+async function getJob(mode, button) {
+  if (state.job?.mode === mode) { showJob(); return; }
+  say(mode === 'plane' ? 'Here comes your flight!' : 'Here comes your job!');   // speaking inside the tap lets the iPad talk later too
+  if (button) button.disabled = true;
   try {
-    const { job } = await api(withKid('jobs'), { method: 'POST', body: body() });
+    const { job } = await api(withKid('jobs'), { method: 'POST', body: body({ mode }) });
     state.job = job;
-    renderJob();
-    if (state.kid.prefs.autoRead) setTimeout(readJob, 400);
+    showJob();
+    if (state.kid.prefs.autoRead) setTimeout(readNew, 400);
   } catch (err) { toast(err.message); }
-  finally { $('getJob').disabled = false; }
+  finally { if (button) button.disabled = false; }
 }
-$('getJob').onclick = getJob;
+$('trainJob').onclick = e => getJob('train', e.currentTarget);
+$('planeJob').onclick = e => getJob('plane', e.currentTarget);
 
-$('deliver').onclick = async () => {
-  hush();
-  $('deliver').disabled = true;
+// Finishing a job: save it, then cheer.
+async function finish(button) {
+  hush(); stopReading();
+  if (button) button.disabled = true;
   const job = state.job;
   try {
     const { stats } = await api(withKid(`jobs/${job.id}/done`), { method: 'POST', body: body() });
-    localStorage.removeItem(doneKey());
-    state.stats = stats; state.job = null;
-    const firstCargo = job.cars[0];
-    $('hoorayText').textContent = `Great job, Yard Master!`;
-    $('hooraySub').textContent = `You took the ${firstCargo.cargo} to ${job.to.place || job.to.city}! That's ⭐ ${stats.done}.`;
+    if (job.mode === 'plane') forgetFlight(); else localStorage.removeItem(doneKey());
+    state.stats = stats; state.job = null; lastMode = job.mode;
+    const load = job.cars[0], where = job.to.place || job.to.city;
+    const cheer = job.mode === 'plane'
+      ? [`Great flying, Captain ${state.kid.name}!`, `You flew ${/^[A-Z]/.test(load.cargo) || /^(a|the) /.test(load.cargo) ? '' : 'the '}${load.cargo} to ${where}!`]
+      : ['Great job, Yard Master!', `You took the ${load.cargo} to ${where}!`];
+    $('hoorayText').textContent = cheer[0];
+    $('hooraySub').textContent = `${cheer[1]} That's ⭐ ${stats.done}.`;
+    $('again').textContent = job.mode === 'plane' ? '✈️ Next flight' : '🚂 Next job';
     $('hooray').hidden = false;
-    confetti(document.body, ['⭐', '🎉', firstCargo.cargoEmoji, '🚂', '🎈']);
-    whistle();
-    say(`Great job, Yard Master! You took the ${firstCargo.cargo} to ${job.to.place || job.to.city}!`);
-  } catch (err) { toast(err.message); $('deliver').disabled = false; }
-};
-$('again').onclick = () => { $('hooray').hidden = true; getJob(); };
+    confetti(document.body, ['⭐', '🎉', load.cargoEmoji, job.mode === 'plane' ? '✈️' : '🚂', '🎈']);
+    if (job.mode === 'plane') { tone(523, .2); tone(659, .2, { at: .15 }); tone(784, .35, { at: .3 }); } else whistle();
+    say(cheer.join(' '));
+  } catch (err) { toast(err.message); }
+  finally { if (button) button.disabled = false; }
+}
+let lastMode = 'train';
+$('deliver').onclick = e => finish(e.currentTarget);
+onFlightEvents({
+  onLanded: () => finish($('landed')),
+  onHome: renderHome,
+  onReroll: () => { $('confirm').hidden = false; },
+});
+
+$('again').onclick = () => { $('hooray').hidden = true; getJob(lastMode); };
 $('hoorayHome').onclick = () => { $('hooray').hidden = true; hush(); renderHome(); };
-$('jobHome').onclick = () => { hush(); reading++; renderHome(); };
+$('jobHome').onclick = () => { hush(); stopReading(); renderHome(); };
 
 $('reroll').onclick = () => { $('confirm').hidden = false; };
 $('noReroll').onclick = () => { $('confirm').hidden = true; };
 $('yesReroll').onclick = () => {
   $('confirm').hidden = true;
-  localStorage.removeItem(doneKey());
+  const mode = state.job.mode;
+  if (mode === 'plane') forgetFlight(); else localStorage.removeItem(doneKey());
   state.job = null;   // the server marks the old one skipped when it makes the new one
-  getJob();
+  getJob(mode);
 };
 
 // ---------- trips ----------
@@ -180,6 +166,9 @@ async function openTrips() {
   $('stamps').innerHTML = all.map(c => stats.visited[c]
     ? `<div class="city-stamp got"><span class="n">🚉</span>${esc(c)}<br>×${stats.visited[c]}</div>`
     : `<div class="city-stamp"><span class="n">❔</span>${esc(c)}</div>`).join('');
+  $('airportStamps').innerHTML = stats.airports.map(a => stats.flown[a.name]
+    ? `<div class="city-stamp got air"><span class="n">${esc(a.code)}</span>${esc(a.name)}<br>×${stats.flown[a.name]}</div>`
+    : `<div class="city-stamp air"><span class="n">${esc(a.code)}</span>${esc(a.name)}</div>`).join('');
   $('tripList').innerHTML = '<li>Loading…</li>';
   show('trips');
   try {
@@ -188,7 +177,7 @@ async function openTrips() {
     $('tripList').innerHTML = trips.length ? trips.map(t => {
       const e = t.engine && engine(t.engine.id);
       const when = new Date(t.finishedAt).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-      return `<li>${e?.photo ? `<img src="${photoUrl(e.photo)}" alt="">` : '<span aria-hidden="true">🚂</span>'}
+      return `<li>${e?.photo ? `<img src="${photoUrl(e.photo)}" alt="">` : `<span aria-hidden="true">${t.mode === 'plane' ? '✈️' : '🚂'}</span>`}
         <span>${t.cars.map(c => esc(c.cargoEmoji)).join(' ')} ${esc(t.from.city)} ➜ ${esc(t.to.place || t.to.city)}<span class="when">${when}</span></span></li>`;
     }).join('') : '<li>No deliveries yet. Get a job!</li>';
   } catch (err) { $('tripList').innerHTML = `<li>${esc(err.message)}</li>`; }
@@ -196,7 +185,8 @@ async function openTrips() {
 $('openTrips').onclick = openTrips;
 $('tripsHome').onclick = renderHome;
 // City stamps say their name when tapped.
-$('stamps').onclick = e => { const s = e.target.closest('.city-stamp'); if (s) say(s.textContent.replace(/[🚉❔×\d]/gu, '').trim()); };
+for (const id of ['stamps', 'airportStamps'])
+  $(id).onclick = e => { const s = e.target.closest('.city-stamp'); if (s) say(s.childNodes[1]?.textContent || ''); };
 
 // ---------- start ----------
 try {

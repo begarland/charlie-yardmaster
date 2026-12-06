@@ -39,7 +39,10 @@
     <div class="home-body">
       <h1 class="title"><span aria-hidden="true">🚂</span> Yard Master</h1>
       <p class="hello" id="hello"></p>
-      <button id="getJob" class="btn huge go"><span aria-hidden="true">🎫</span> <span id="getJobText">Get a job!</span></button>
+      <div class="modes">
+        <button id="trainJob" class="btn huge go"><span aria-hidden="true">🚂</span> <span id="trainText">Train job</span></button>
+        <button id="planeJob" class="btn huge sky"><span aria-hidden="true">✈️</span> <span id="planeText">Fly a plane</span></button>
+      </div>
       <div class="row">
         <button id="openTrips" class="btn"><span aria-hidden="true">🗺️</span> My trips</button>
       </div>
@@ -72,6 +75,33 @@
     <button id="deliver" class="btn huge go" disabled><span aria-hidden="true">📬</span> Delivered!</button>
   </section>
 
+  <!-- A flight -->
+  <section id="flight" class="screen" hidden>
+    <header class="bar">
+      <button class="chip" id="flightHome" aria-label="Home">🏠</button>
+      <span class="spacer"></span>
+      <button class="chip" id="flightReroll">↻ Different flight</button>
+    </header>
+    <div class="ticket pass">
+      <div class="ticket-top">
+        <span class="stamp">BOARDING PASS</span>
+        <div class="codes">
+          <div><b id="fromCode"></b><span id="fromCity"></span></div>
+          <span class="fly" aria-hidden="true">✈️</span>
+          <div><b id="toCode"></b><span id="toCity"></span></div>
+        </div>
+      </div>
+      <div class="orders">
+        <p class="sentence" id="flightSentence"></p>
+        <button class="btn read" id="flightRead"><span aria-hidden="true">🔊</span> Read it to me</button>
+        <p class="tip">Tap any word to hear it.</p>
+      </div>
+    </div>
+    <div class="fprogress" id="flightProgress" role="img"></div>
+    <ol class="fsteps" id="fsteps"></ol>
+    <button id="landed" class="btn huge go" hidden><span aria-hidden="true">🧳</span> All done!</button>
+  </section>
+
   <!-- Trips -->
   <section id="trips" class="screen" hidden>
     <header class="bar">
@@ -81,6 +111,8 @@
     </header>
     <h1 class="title small">City stamps</h1>
     <div class="stamps" id="stamps"></div>
+    <h2 class="sub">Airport stamps</h2>
+    <div class="stamps" id="airportStamps"></div>
     <h2 class="sub">My deliveries</h2>
     <ul class="trip-list" id="tripList"></ul>
   </section>

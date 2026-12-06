@@ -42,9 +42,9 @@
     </header>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="progress" aria-selected="true">Progress</button>
-      <button role="tab" data-tab="engines">Engines</button>
+      <button role="tab" data-tab="engines">Engines &amp; planes</button>
       <button role="tab" data-tab="cars">Cars</button>
-      <button role="tab" data-tab="places">Cities</button>
+      <button role="tab" data-tab="places">Cities &amp; airports</button>
       <button role="tab" data-tab="settings">Settings</button>
     </nav>
 
@@ -55,7 +55,8 @@
         <div class="chart" id="chart" role="img"></div>
       </div>
       <div class="two">
-        <div class="card"><h2>Cities visited</h2><div id="visited" class="chips"></div></div>
+        <div class="card"><h2>🚂 Cities visited</h2><div id="visited" class="chips"></div></div>
+        <div class="card"><h2>✈️ Airports flown to</h2><div id="flown" class="chips"></div></div>
         <div class="card"><h2>Cargo delivered</h2><div id="cargo" class="chips"></div></div>
       </div>
       <div class="card">
@@ -66,16 +67,20 @@
 
     <div id="tab-engines" class="tab" hidden>
       <div class="card">
-        <h2>Add an engine</h2>
-        <p class="muted">Take a picture of one of your trains' engines. The app picks one of these for each job.</p>
+        <h2>Add an engine or a plane</h2>
+        <p class="muted">Take a picture of one of your train engines or toy planes. The app picks one of these for each train job or flight.</p>
         <form id="addEngine" class="inline">
+          <select name="kind" aria-label="Engine or plane"><option value="train">🚂 Train engine</option><option value="plane">✈️ Plane</option></select>
           <input name="name" placeholder="Name, e.g. Red engine" required maxlength="40">
           <label class="file">📷 Picture <input name="photo" type="file" accept="image/*"></label>
           <span class="preview" id="enginePreview"></span>
           <button class="primary">Add engine</button>
         </form>
       </div>
+      <h2>Train engines</h2>
       <div class="grid" id="engines"></div>
+      <h2>Planes</h2>
+      <div class="grid" id="planes"></div>
     </div>
 
     <div id="tab-cars" class="tab" hidden>
@@ -105,6 +110,13 @@
         <form id="addCity" class="inline"><input name="name" placeholder="Add a city" required maxlength="40"><button class="primary">Add city</button></form>
       </div>
       <div class="grid wide" id="cities"></div>
+      <h2>Airports</h2>
+      <p class="muted">Where flights go. Switch any off, or add one with its three-letter airport code.</p>
+      <div class="card">
+        <form id="addAirport" class="inline"><input name="name" placeholder="City, e.g. Savannah" required maxlength="40">
+          <input name="code" placeholder="Code, e.g. SAV" maxlength="4" class="num" style="width:7em"><button class="primary">Add airport</button></form>
+      </div>
+      <div class="grid" id="airports"></div>
     </div>
 
     <div id="tab-settings" class="tab" hidden>

@@ -1,0 +1,153 @@
+// Plane mode: the kid is the pilot. Each flight is a list of steps done in order: things to do with the toy
+// plane, and radio calls to the control tower. For a radio call the kid reads their line aloud while holding
+// the talk button; letting go brings the tower's answer, spoken in its own voice with a crackle of static.
+import { $, esc, photoUrl, say, hush, ding, radioStatic, wait } from '/shared.js';
+import { showWords, readWords, tapWords, plainTokens, stopReading } from '/words.js';
+
+let job = null, kid = null, engines = [], events = {};
+const doneKey = () => 'ym.flight.' + job.id;
+const doneCount = () => +localStorage.getItem(doneKey()) || 0;
+const setDone = n => localStorage.setItem(doneKey(), String(n));
+
+// "the puppies", but "Grammy" and "a doctor" as they are.
+const theLoad = name => /^[A-Z]/.test(name) || /^(a|an|the) /.test(name) ? name : 'the ' + name;
+
+function stepsOf() {
+  const f = job.flight, cs = f.callsign, from = job.from.city, to = job.to.city, load = job.cars[0];
+  const plane = job.engine && engines.find(e => e.id === job.engine.id);
+  const planePic = plane?.photo ? `<img src="${photoUrl(plane.photo)}" alt="">` : '✈️';
+  const steps = [
+    { type: 'do', pics: `${planePic}<span>${esc(load.cargoEmoji)}</span>`,
+      label: `${job.engine ? `Get <b>${esc(job.engine.name)}</b>.` : 'Pick any plane.'}<br>Load <b>${esc(theLoad(load.cargo))}</b>.`,
+      say: `${job.engine ? `Get ${job.engine.name}.` : 'Pick any plane.'} Load ${theLoad(load.cargo)}.` },
+    { type: 'radio', line: `${from} Tower, this is ${cs}. Ready to taxi.`, reply: `${cs}, taxi to runway ${f.depRunway}.` },
+    { type: 'do', pics: '🛞', label: `Taxi to runway <b>${f.depRunway}</b>.`, say: `Taxi to runway ${f.depRunway}.` },
+    { type: 'radio', line: `${from} Tower, ${cs}. Ready for takeoff, runway ${f.depRunway}.`,
+      reply: f.hold ? `${cs}, hold short of runway ${f.depRunway}. A plane is landing.` : `${cs}, cleared for takeoff, runway ${f.depRunway}. Have a good flight!` },
+  ];
+  if (f.hold) steps.push(
+    { type: 'do', wait: true, pics: '🛬', label: 'Wait! Let the other plane land.', say: 'Wait! Let the other plane land.' },
+    { type: 'radio', line: `${from} Tower, ${cs}. Ready for takeoff.`, reply: `${cs}, cleared for takeoff, runway ${f.depRunway}. Have a good flight!` },
+  );
+  steps.push(
+    { type: 'do', pics: '🛫', label: `Take off! Fly to <b>${esc(to)}</b>.`, say: `Take off! Fly to ${to}.` },
+    { type: 'radio', line: `${to} Tower, this is ${cs}. Ready to land.`, reply: `${cs}, cleared to land, runway ${f.arrRunway}.` },
+    { type: 'do', pics: '🛬', label: `Land on runway <b>${f.arrRunway}</b>.`, say: `Land on runway ${f.arrRunway}.` },
+    { type: 'radio', line: `${to} Tower, ${cs} is on the ground.`, reply: `Welcome to ${to}, ${cs}! Taxi to the gate.` },
+    { type: 'do', pics: `🧳<span>${esc(load.cargoEmoji)}</span>`, label: `Taxi to the gate. Unload <b>${esc(theLoad(load.cargo))}</b>.`,
+      say: `Taxi to the gate. Unload ${theLoad(load.cargo)}.` },
+  );
+  return steps;
+}
+
+function render() {
+  const steps = stepsOf(), n = doneCount();
+  $('flightProgress').innerHTML = steps.map((s, i) => `<span class="dot${i < n ? ' done' : i === n ? ' now' : ''}">${i === n ? '✈️' : ''}</span>`).join('');
+  $('flightProgress').setAttribute('aria-label', `Step ${Math.min(n + 1, steps.length)} of ${steps.length}`);
+  $('fsteps').innerHTML = steps.map((s, i) => {
+    if (i > n) return '';
+    const done = i < n;
+    if (s.type === 'radio') return `<li class="fstep radio${done ? ' done' : ' now'}" data-i="${i}">
+        <div class="who">📻 ${done ? 'You said' : 'Say to the tower:'}</div>
+        <p class="sentence line" data-line="${i}"></p>
+        ${done ? '' : `<div class="row left"><button class="btn small hear">🔊 Hear it</button>
+          <button class="btn talk"><span class="mic" aria-hidden="true">🎙️</span> <span class="talk-text">Hold to talk</span></button></div>`}
+        <div class="bubble"${done ? '' : ' hidden'}><span class="tower"><span aria-hidden="true">📡</span> Tower:</span><span class="reply">${done ? esc(s.reply) : ''}</span></div>
+      </li>`;
+    return `<li class="fstep do${done ? ' done' : ' now'}${s.wait && !done ? ' waiting' : ''}" data-i="${i}">
+        <span class="pics" aria-hidden="true">${s.pics}</span><span class="label">${s.label}</span>
+        ${done ? '<span class="check" aria-hidden="true"></span>' : `<button class="btn go did"${s.wait ? ' disabled' : ''}>${s.wait ? '⏳ Wait…' : '✓ Done!'}</button>`}
+        ${s.wait && !done ? '<span class="landing" aria-hidden="true">🛬</span>' : ''}
+      </li>`;
+  }).join('');
+  // The pilot's lines are tappable words, like the job.
+  for (const el of $('fsteps').querySelectorAll('[data-line]')) showWords(el, plainTokens(steps[+el.dataset.line].line), { pictures: false });
+  $('landed').hidden = n < steps.length;
+  const now = $('fsteps').querySelector('.now') || $('landed');
+  setTimeout(() => now.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  // Waiting for the other plane: the button wakes up once it has landed.
+  const waiting = $('fsteps').querySelector('.waiting');
+  if (waiting) setTimeout(() => {
+    if (!waiting.isConnected) return;
+    waiting.classList.remove('waiting');
+    const b = waiting.querySelector('.did'); b.disabled = false; b.textContent = '✓ It landed!';
+    say('The plane landed. Now ask the tower again.');
+  }, 5000);
+  return steps;
+}
+
+export function openFlight(theJob, theKid, theEngines) {
+  job = theJob; kid = theKid; engines = theEngines;
+  const f = job.flight;
+  $('fromCode').textContent = f.fromCode; $('fromCity').textContent = job.from.city;
+  $('toCode').textContent = f.toCode; $('toCity').textContent = job.to.city;
+  showWords($('flightSentence'), job.words, { pictures: kid.prefs.pictures });
+  render();
+}
+export const readFlight = () => readWords($('flightSentence'));
+export const forgetFlight = () => job && localStorage.removeItem(doneKey());
+
+// ---------- taps ----------
+tapWords($('flightSentence'));
+tapWords($('fsteps'));
+$('flightRead').onclick = () => readFlight();
+
+let talking = false, busy = false;
+async function towerAnswers(li) {
+  if (busy) return;
+  busy = true;
+  const steps = stepsOf(), i = +li.dataset.i, step = steps[i];
+  const talk = li.querySelector('.talk');
+  talk.disabled = true; talk.classList.remove('talking');
+  li.querySelector('.talk-text').textContent = 'Over!';
+  radioStatic(0.25);
+  await wait(700);
+  const bubble = li.querySelector('.bubble');
+  bubble.hidden = false;
+  li.querySelector('.reply').textContent = step.reply;
+  radioStatic(0.2, 0.05);
+  await wait(250);
+  await say(step.reply, { tower: true, rate: 0.95 });
+  radioStatic(0.2, 0.05);
+  await wait(500);
+  setDone(i + 1);
+  busy = false;
+  render();
+}
+// Hold the button while talking, like a real radio. A quick tap works too.
+$('fsteps').addEventListener('pointerdown', e => {
+  const talk = e.target.closest('.talk');
+  if (!talk || talk.disabled || busy) return;
+  e.preventDefault();
+  talking = true; stopReading(); hush();
+  talk.classList.add('talking');
+  talk.querySelector('.talk-text').textContent = 'Talking…';
+  radioStatic(0.12, 0.05);
+});
+const letGo = e => {
+  if (!talking) return;
+  talking = false;
+  const li = $('fsteps').querySelector('.talk.talking')?.closest('.fstep');
+  if (li) towerAnswers(li);
+};
+addEventListener('pointerup', letGo);
+addEventListener('pointercancel', letGo);
+$('fsteps').addEventListener('contextmenu', e => { if (e.target.closest('.talk')) e.preventDefault(); });
+
+$('fsteps').addEventListener('click', e => {
+  const li = e.target.closest('.fstep');
+  if (!li) return;
+  const steps = stepsOf(), i = +li.dataset.i;
+  if (e.target.closest('.hear')) { readWords(li.querySelector('[data-line]')); return; }
+  // A keyboard press on the talk button (no pointer) still gets an answer.
+  if (e.target.closest('.talk') && e.detail === 0) { towerAnswers(li); return; }
+  if (e.target.closest('.did') && i === doneCount()) {
+    ding(); say(steps[i].say);
+    setDone(i + 1); render();
+  }
+});
+
+$('landed').onclick = () => events.onLanded?.(job);
+$('flightHome').onclick = () => { hush(); stopReading(); events.onHome?.(); };
+$('flightReroll').onclick = () => events.onReroll?.();
+export const onFlightEvents = handlers => { events = handlers; };

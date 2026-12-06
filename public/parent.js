@@ -73,7 +73,8 @@ async function renderProgress() {
   const t = p.totals;
   const visitedCount = Object.keys(p.visited).length;
   $('tiles').innerHTML = [
-    [t.done, 'deliveries'], [t.week, 'in the last 7 days'], [`${visitedCount} / ${p.cities.length}`, 'cities visited'],
+    [t.done - t.flights, 'train deliveries'], [t.flights, 'flights'], [t.week, 'jobs in the last 7 days'], [`${visitedCount} / ${p.cities.length}`, 'cities visited'],
+    [`${Object.keys(p.flown).length} / ${p.airports.length}`, 'airports flown to'],
     [t.cars, 'cars hooked up'], [t.words, 'words spelled'], [mins(t.median_sec), 'typical job'], [t.skipped, 'jobs skipped'],
   ].map(([v, l]) => `<div class="tile"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join('');
 
@@ -81,7 +82,7 @@ async function renderProgress() {
   const max = Math.max(1, ...p.days.map(d => d.n));
   const day = s => new Date(s + 'T12:00');
   const top = p.days.reduce((best, d) => d.n > best.n ? d : best, p.days[0]);
-  $('chartTitle').textContent = `${p.kid.name}'s deliveries, last 14 days`;
+  $('chartTitle').textContent = `${p.kid.name}'s finished jobs (trains and flights), last 14 days`;
   $('chart').setAttribute('aria-label', `Deliveries per day for the last 14 days: ${p.days.map(d => `${day(d.day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${d.n}`).join(', ')}`);
   $('chart').innerHTML = p.days.map(d => `<div class="col" tabindex="0" data-tip="${esc(day(d.day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}: ${d.n} ${d.n === 1 ? 'delivery' : 'deliveries'}">
       <span class="val">${d.n && (d === top || d === p.days.at(-1)) ? d.n : ''}</span><div class="bar" style="height:${(d.n / max) * 85}%"></div></div>`).join('')
@@ -92,11 +93,13 @@ async function renderProgress() {
 
   const all = [...new Set([...p.cities, ...Object.keys(p.visited)])].sort((a, b) => (p.visited[b] || 0) - (p.visited[a] || 0) || a.localeCompare(b));
   $('visited').innerHTML = all.map(c => p.visited[c] ? `<span class="chip">${esc(c)} <b>${p.visited[c]}</b></span>` : `<span class="chip off">${esc(c)}</span>`).join('');
+  $('flown').innerHTML = p.airports.map(a => p.flown[a.name] ? `<span class="chip">${esc(a.code)} ${esc(a.name)} <b>${p.flown[a.name]}</b></span>` : '').join('')
+    || '<span class="muted">No flights yet</span>';
   $('cargo').innerHTML = p.cargo.length ? p.cargo.map(c => `<span class="chip">${esc(c.emoji)} ${esc(c.cargo)} <b>${c.n}</b></span>`).join('') : '<span class="muted">Nothing yet</span>';
   $('recent').tBodies[0].innerHTML = p.recent.length ? p.recent.map(j => `<tr>
       <td>${new Date(j.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
-      <td class="job">${esc(j.text)}</td><td>${esc(j.engine?.name || '–')}</td><td>${j.status === 'done' ? mins(j.seconds) : ''}</td>
-      <td><span class="status ${j.status}">${j.status === 'done' ? 'delivered' : 'skipped'}</span></td></tr>`).join('')
+      <td class="job">${j.mode === 'plane' ? '✈️' : '🚂'} ${esc(j.text)}</td><td>${esc(j.engine?.name || '–')}</td><td>${j.status === 'done' ? mins(j.seconds) : ''}</td>
+      <td><span class="status ${j.status}">${j.status === 'done' ? (j.mode === 'plane' ? 'landed' : 'delivered') : 'skipped'}</span></td></tr>`).join('')
     : '<tr><td colspan="5" class="muted">No jobs yet.</td></tr>';
 }
 // Hover or focus a bar to see its day and count.
@@ -116,15 +119,16 @@ $('chart').addEventListener('focusout', () => { $('tip').hidden = true; });
 
 // ---------- engines ----------
 function renderEngines() {
-  $('engines').innerHTML = house.engines.length ? house.engines.map(e => `<div class="item${e.active ? '' : ' off'}" data-id="${e.id}">
-      <div class="photo" style="${e.photo ? `background-image:url(${photoUrl(e.photo)})` : ''}">${e.photo ? '' : '🚂'}</div>
+  const card = kind => house.engines.filter(e => e.kind === kind).map(e => `<div class="item${e.active ? '' : ' off'}" data-id="${e.id}">
+      <div class="photo" style="${e.photo ? `background-image:url(${photoUrl(e.photo)})` : ''}">${e.photo ? '' : kind === 'plane' ? '✈️' : '🚂'}</div>
       <div class="head"><input value="${esc(e.name)}" data-f="name" maxlength="40" aria-label="Engine name"></div>
       <div class="row">
         <label class="switch"><input type="checkbox" data-f="active"${e.active ? ' checked' : ''}> Use it</label>
         <label class="file">📷 New picture <input type="file" accept="image/*" data-f="photo"></label>
         <button class="danger" data-act="remove">Remove</button>
-      </div></div>`).join('')
-    : '<p class="muted">No engines yet. Until you add some, the app tells your kid to pick any engine.</p>';
+      </div></div>`).join('');
+  $('engines').innerHTML = card('train') || '<p class="muted">No engines yet. Until you add some, the app says to pick any engine.</p>';
+  $('planes').innerHTML = card('plane') || '<p class="muted">No planes yet. Until you add some, the app says to pick any plane.</p>';
 }
 $('engines').onchange = async e => {
   const id = e.target.closest('.item')?.dataset.id, f = e.target.dataset.f;
@@ -140,6 +144,7 @@ $('engines').onclick = async e => {
   await act(() => api(`engines/${item.dataset.id}`, { method: 'DELETE' }), () => toast('Removed'));
   await load();
 };
+for (const ev of ['onchange', 'onclick']) $('planes')[ev] = $('engines')[ev];
 $('addEngine').photo.onchange = e => {
   const file = e.target.files[0];
   $('enginePreview').innerHTML = file ? `<img src="${URL.createObjectURL(file)}" alt="">` : '';
@@ -150,7 +155,7 @@ $('addEngine').onsubmit = async e => {
   const btn = form.querySelector('button'); btn.disabled = true;
   try {
     const photo = file ? await shrinkPhoto(file) : undefined;
-    await act(() => api('engines', { method: 'POST', body: { name: form.name.value, photo } }), () => toast('Engine added 🚂'));
+    await act(() => api('engines', { method: 'POST', body: { kind: form.kind.value, name: form.name.value, photo } }), () => toast(form.kind.value === 'plane' ? 'Plane added ✈️' : 'Engine added 🚂'));
     form.reset(); $('enginePreview').innerHTML = '';
     await load();
   } finally { btn.disabled = false; }
@@ -213,7 +218,14 @@ $('lettersEach').onchange = saveLetters;
 
 // ---------- cities ----------
 function renderCities() {
-  $('cities').innerHTML = house.cities.map(c => `<div class="item${c.active ? '' : ' off'}" data-id="${c.id}">
+  $('airports').innerHTML = house.cities.filter(c => c.kind === 'plane').map(c => `<div class="item${c.active ? '' : ' off'}" data-id="${c.id}">
+      <div class="head">
+        <input value="${esc(c.code || '')}" data-f="code" maxlength="4" class="emoji" aria-label="Airport code">
+        <input value="${esc(c.name)}" data-f="name" maxlength="40" aria-label="City">
+      </div>
+      <div class="row"><label class="switch"><input type="checkbox" data-f="active"${c.active ? ' checked' : ''}> Use</label>
+        <button class="link" data-act="remove">Delete</button></div></div>`).join('');
+  $('cities').innerHTML = house.cities.filter(c => c.kind !== 'plane').map(c => `<div class="item${c.active ? '' : ' off'}" data-id="${c.id}">
       <div class="head">
         <input value="${esc(c.name)}" data-f="name" maxlength="40" aria-label="City name">
         <label class="switch"><input type="checkbox" data-f="active"${c.active ? ' checked' : ''}> Use</label>
@@ -238,6 +250,12 @@ $('cities').onsubmit = e => {
   e.preventDefault();
   const c = cityOf(e.target);
   patchCity(c, { places: [...c.places, e.target.place.value.trim()] });
+};
+for (const ev of ['onchange', 'onclick']) $('airports')[ev] = $('cities')[ev];
+$('addAirport').onsubmit = async e => {
+  e.preventDefault();
+  await act(() => api('cities', { method: 'POST', body: { kind: 'plane', name: e.target.name.value, code: e.target.code.value } }), () => toast('Airport added'));
+  e.target.reset(); load();
 };
 $('addCity').onsubmit = async e => {
   e.preventDefault();
