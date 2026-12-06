@@ -20,6 +20,11 @@ The kid (or the copilot) answers each one. The mix is picked from the flight's i
 Each flight has a departure and an arrival **gate** (`GATES` in `public/flight.js`), on the boarding pass and in the steps
 and radio calls. They follow each airport's real concourse letters and rough gate ranges (ATL B12, ORD K14, CHS A4,
 LAX 54…), picked from the flight's id. An airport not in the list gets gates 1–20.
+A **map** of the flight stays pinned at the top of the screen (`drawMap` in `public/flight.js`): the route as a curve,
+zoomed to fit, with the ✈️ moving along it: at the gate until take off, then a share of the way for each thing done in
+the air (gliding while a step's timer runs), and at the new airport once landed. The map itself is `public/usmap.js`,
+drawn ahead of time from us-atlas (US Census shapes) with Alaska and Hawaii moved in below; an airport not in its
+list has no spot, and its flights show no map.
 Take-off time grows with the distance between the airports (`WHERE` and `flySecs` in `public/flight.js`): about
 10 seconds for a short hop up to 40 for the longest.
 With **Auto steps on** (a second switch) there are no Done taps either: each step is read out,

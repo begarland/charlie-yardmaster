@@ -7,6 +7,7 @@
 // the kid does it, and the flight moves on by itself. "Wait" stops the bar; "I'm ready" then moves on.
 import { $, esc, say, hush, ding, radioStatic, wait } from '/shared.js';
 import { showWords, readWords, tapWords, plainTokens, stopReading } from '/words.js';
+import { VIEW, NATION, BORDERS, SPOTS } from '/usmap.js';
 
 let job = null, kid = null, events = {};
 const doneKey = () => 'ym.flight.' + job.id;
@@ -114,6 +115,73 @@ function gatesOf() {
   return [gate(job.flight.fromCode, rand), gate(job.flight.toCode, rand)];
 }
 
+// ---------- the map ----------
+// The route is a gentle curve from one airport to the other; the plane moves along it as the flight goes on: still at
+// the gate until take off, then a bit further with each step in the air, and at the new airport once it has landed.
+let curve = null, planeAt = 0, planeAnim = 0;
+const bez = (t, a, c, b) => (1 - t) ** 2 * a + 2 * (1 - t) * t * c + t ** 2 * b;
+function drawMap() {
+  const f = job.flight, A = SPOTS[f.fromCode], B = SPOTS[f.toCode];
+  $('flightMap').hidden = !A || !B;   // an airport a parent added has no spot on the map
+  if (!A || !B) { curve = null; return; }
+  // Bend the line a little, toward the top of the map.
+  const [dx, dy] = [B[0] - A[0], B[1] - A[1]], len = Math.hypot(dx, dy) || 1;
+  let [nx, ny] = [-dy / len, dx / len]; if (ny > 0) [nx, ny] = [-nx, -ny];
+  const C = [(A[0] + B[0]) / 2 + nx * len * 0.18, (A[1] + B[1]) / 2 + ny * len * 0.18];
+  curve = { A, B, C };
+  // Zoom in on the route: a short hop fills the map, a long flight shows the whole country.
+  const [W, H] = VIEW.split(' ').slice(2).map(Number), aspect = W / H, pad = 80;
+  const xs = [A[0], B[0], C[0]], ys = [A[1], B[1], C[1]];
+  let x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+  let w = Math.max(x1 - x0, 380), h = Math.max(y1 - y0, 380 / aspect);
+  if (w / h > aspect) h = w / aspect; else w = h * aspect;
+  if (w > W) { w = W; h = H; }
+  const cx = Math.min(Math.max((x0 + x1) / 2, w / 2), W - w / 2), cy = Math.min(Math.max((y0 + y1) / 2, h / 2), H - h / 2);
+  const k = w / W;   // so the plane, dots and names stay the same size on screen at any zoom
+  const label = (p, code, cls) => `<g class="spot ${cls}"><circle cx="${p[0]}" cy="${p[1]}" r="${9 * k}"/>
+    <text x="${p[0]}" y="${p[1] + (p[1] > cy + h / 2 - 60 * k ? -26 : 44) * k}" font-size="${28 * k}">${esc(code)}</text></g>`;
+  $('flightMap').innerHTML = `<svg viewBox="${cx - w / 2} ${cy - h / 2} ${w} ${h}" role="img" aria-label="Map of the flight from ${esc(job.from.city)} to ${esc(job.to.city)}">
+    <path class="land" d="${NATION}"/><path class="borders" d="${BORDERS}"/>
+    ${Object.values(SPOTS).map(p => `<circle class="dot" cx="${p[0]}" cy="${p[1]}" r="${4 * k}"/>`).join('')}
+    <path class="route" d="M${A} Q${C} ${B}"/><path class="route flown" id="routeFlown" d=""/>
+    <text class="plane" id="mapPlane" font-size="${42 * k}">✈️</text>
+    ${label(A, f.fromCode, 'from')}${label(B, f.toCode, 'to')}
+  </svg>`;
+  placePlane(planeAt);
+}
+function placePlane(t) {
+  planeAt = t;
+  if (!curve) return;
+  const { A, B, C } = curve, x = bez(t, A[0], C[0], B[0]), y = bez(t, A[1], C[1], B[1]);
+  // Heading from the curve's direction; the ✈️ picture points up and right, so turn it 45° more.
+  const hx = 2 * (1 - t) * (C[0] - A[0]) + 2 * t * (B[0] - C[0]), hy = 2 * (1 - t) * (C[1] - A[1]) + 2 * t * (B[1] - C[1]);
+  const deg = Math.atan2(hy, hx) * 180 / Math.PI + 45;
+  $('mapPlane')?.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${deg.toFixed(1)})`);
+  // The part already flown: the same curve, cut at t.
+  const c1 = [A[0] + t * (C[0] - A[0]), A[1] + t * (C[1] - A[1])];
+  $('routeFlown')?.setAttribute('d', t > 0 ? `M${A} Q${c1} ${x},${y}` : '');
+}
+// Glide the plane to `to` over `secs` (steady when a step's timer is running, eased otherwise).
+function movePlane(to, secs, steady = false) {
+  cancelAnimationFrame(planeAnim);
+  const from = planeAt, start = performance.now();
+  if (Math.abs(to - from) < 0.001) return;
+  const frame = now => {
+    const k = Math.min(1, (now - start) / (secs * 1000)), e = steady ? k : 1 - (1 - k) ** 3;
+    placePlane(from + (to - from) * e);
+    if (k < 1) planeAnim = requestAnimationFrame(frame);
+  };
+  planeAnim = requestAnimationFrame(frame);
+}
+const stopPlane = () => cancelAnimationFrame(planeAnim);
+// How far along the plane is once `n` steps are done: 0 until take off, 1 once landed. Each thing to do in the air
+// moves it by its share of the flying time, so "Take off! Fly to …" covers the most map; radio calls don't move it.
+function flownAt(steps, n) {
+  const T = steps.findIndex(s => s.takeoff), L = steps.findIndex(s => s.landing);
+  const air = steps.slice(T, L + 1).map(s => s.type === 'do' ? s.secs : 0), all = air.reduce((x, y) => x + y, 0);
+  return Math.min(1, air.slice(0, Math.max(0, n - T)).reduce((x, y) => x + y, 0) / all);
+}
+
 // "the puppies", but "Grammy" and "a doctor" as they are.
 const theLoad = name => /^[A-Z]/.test(name) || /^(a|an|the) /.test(name) ? name : 'the ' + name;
 
@@ -134,10 +202,10 @@ function stepsOf() {
     { type: 'radio', line: `${from} Tower, ${cs}. Ready for takeoff.`, reply: `${cs}, cleared for takeoff, runway ${f.depRunway}. Have a good flight!` },
   );
   steps.push(
-    { type: 'do', secs: flySecs(mi), pics: '🛫', label: `Take off! Fly to <b>${esc(to)}</b>.${far}`, say: `Take off! Fly to ${to}.${far}` },
+    { type: 'do', takeoff: true, secs: flySecs(mi), pics: '🛫', label: `Take off! Fly to <b>${esc(to)}</b>.${far}`, say: `Take off! Fly to ${to}.${far}` },
     ...enRoute(cs, to, rng(job.id)),
     { type: 'radio', line: `${to} Tower, this is ${cs}. Ready to land.`, reply: `${cs}, cleared to land, runway ${f.arrRunway}.` },
-    { type: 'do', secs: 9, pics: '🛬', label: `Land on runway <b>${f.arrRunway}</b>.`, say: `Land on runway ${f.arrRunway}.` },
+    { type: 'do', landing: true, secs: 9, pics: '🛬', label: `Land on runway <b>${f.arrRunway}</b>.`, say: `Land on runway ${f.arrRunway}.` },
     { type: 'radio', line: `${to} Tower, ${cs} is on the ground.`, reply: `Welcome to ${to}, ${cs}! Taxi to gate ${arrGate}.` },
     { type: 'do', secs: 14, pics: `🧳<span>${esc(load.cargoEmoji)}</span>`, label: `Taxi to gate <b>${arrGate}</b>. Unload <b>${esc(theLoad(load.cargo))}</b>.`,
       say: `Taxi to gate ${arrGate}. Unload ${theLoad(load.cargo)}.` },
@@ -180,6 +248,7 @@ function render() {
   // The pilot's lines are tappable words, like the job.
   for (const el of $('fsteps').querySelectorAll('[data-line]')) showWords(el, plainTokens(steps[+el.dataset.line].line), { pictures: false });
   $('landed').hidden = n < steps.length;
+  movePlane(flownAt(steps, n), 2.5);
   const now = $('fsteps').querySelector('.now') || $('landed');
   setTimeout(() => now.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
   // Waiting for the other plane: the button wakes up once it has landed.
@@ -207,6 +276,7 @@ export function openFlight(theJob, theKid) {
   $('fromGate').textContent = 'Gate ' + depGate; $('toGate').textContent = 'Gate ' + arrGate;
   showWords($('flightSentence'), job.words, { pictures: kid.prefs.pictures });
   showCopilot(); showAuto();
+  stopPlane(); planeAt = flownAt(stepsOf(), doneCount()); drawMap();
   render();
 }
 export const readFlight = () => readWords($('flightSentence'));
@@ -280,7 +350,8 @@ async function autoStep(step, i, my) {
   await say(step.say);
   if (!live(my)) return;
   const li = $('fsteps').querySelector(`.fstep[data-i="${i}"]`);
-  li?.classList.add('timing');   // the bar starts filling
+  li?.classList.add('timing');   // the bar starts filling, and the plane flies on while it does
+  movePlane(flownAt(stepsOf(), i + 1), step.secs, true);
   autoTimer = setTimeout(() => {
     if (!live(my) || li?.classList.contains('paused')) return;
     ding(); setDone(i + 1); render();
@@ -368,7 +439,7 @@ $('fsteps').addEventListener('click', e => {
   // Auto steps: "Wait" stops the bar, and the same button, now "I'm ready", moves on.
   if (e.target.closest('.pause') && i === doneCount()) {
     if (!li.classList.contains('paused')) {
-      li.classList.add('paused'); clearTimeout(autoTimer);
+      li.classList.add('paused'); clearTimeout(autoTimer); stopPlane();
       const b = e.target.closest('.pause'); b.textContent = "👍 I'm ready"; b.classList.add('go');
       say('Okay. Tap I am ready when you are done.');
     } else { ding(); setDone(i + 1); render(); }
