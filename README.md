@@ -25,7 +25,9 @@ zoomed to fit, with the ✈️ moving along it: at the gate until take off, then
 the air (gliding while a step's timer runs), and at the new airport once landed. The map itself is `public/usmap.js`,
 drawn ahead of time from us-atlas (US Census shapes) with Alaska and Hawaii moved in below; an airport not in its
 list has no spot, and its flights show no map.
-On a sideways iPad the flight screen is two columns: boarding pass and map on the left, filling the screen, and the steps
+Train jobs get the same map (`public/routemap.js`, shared with flights): the 🚂 waits at the start city and drives
+across when "Drive to …" is ticked. Cities not in `CITY_SPOTS` (usmap.js) show no map.
+On a sideways iPad the flight and train screens are two columns: boarding pass and map on the left, filling the screen, and the steps
 on the right, scrolling on their own. Upright, everything stacks with the map pinned to the top.
 Take-off time grows with the distance between the airports (`WHERE` and `flySecs` in `public/flight.js`): about
 10 seconds for a short hop up to 40 for the longest.

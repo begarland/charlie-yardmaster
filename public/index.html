@@ -53,12 +53,13 @@
   </section>
 
   <!-- A job -->
-  <section id="job" class="screen" hidden>
+  <section id="job" class="screen split" hidden>
     <header class="bar">
       <button class="chip" id="jobHome" aria-label="Home">🏠</button>
       <span class="spacer"></span>
       <button class="chip" id="reroll">↻ Different job</button>
     </header>
+    <div class="sleft">
     <div class="ticket">
       <div class="ticket-top">
         <span class="stamp">JOB TICKET</span>
@@ -70,13 +71,17 @@
         <p class="tip">Tap any word to hear it.</p>
       </div>
     </div>
+    <div class="fmap" id="jobMap"></div>
+    </div>
+    <div class="sright">
     <h2 class="steps-hd">Tap each one when it's done</h2>
     <ol class="steps" id="steps"></ol>
     <button id="deliver" class="btn huge go" disabled><span aria-hidden="true">📬</span> Delivered!</button>
+    </div>
   </section>
 
   <!-- A flight -->
-  <section id="flight" class="screen" hidden>
+  <section id="flight" class="screen split" hidden>
     <header class="bar">
       <button class="chip" id="flightHome" aria-label="Home">🏠</button>
       <button class="chip copilot" id="copilot" aria-pressed="false">🧑‍✈️ Copilot off</button>
@@ -84,7 +89,7 @@
       <span class="spacer"></span>
       <button class="chip" id="flightReroll">↻ Different flight</button>
     </header>
-    <div class="fleft">
+    <div class="sleft">
     <div class="ticket pass">
       <div class="ticket-top">
         <span class="stamp">BOARDING PASS</span>
@@ -102,7 +107,7 @@
     </div>
     <div class="fmap" id="flightMap"></div>
     </div>
-    <div class="fright">
+    <div class="sright">
     <div class="fprogress" id="flightProgress" role="img"></div>
     <ol class="fsteps" id="fsteps"></ol>
     <button id="landed" class="btn huge go" hidden><span aria-hidden="true">🧳</span> All done!</button>

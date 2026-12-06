@@ -1,5 +1,7 @@
 import { $, esc, api, tz, photoUrl, say, hush, ding, whistle, confetti, tone } from '/shared.js';
 import { showWords, readWords, tapWords, stopReading } from '/words.js';
+import { RouteMap } from '/routemap.js';
+import { CITY_SPOTS } from '/usmap.js';
 import { openFlight, readFlight, forgetFlight, onFlightEvents } from '/flight.js';
 
 const kidParam = new URLSearchParams(location.search).get('kid');   // a parent playing as a kid
@@ -40,8 +42,14 @@ function renderJob() {
   $('route').innerHTML = `<span>${place(job.from)}</span><span class="arrow" aria-label="to">➜</span><span>${place(job.to)}</span>`;
   showWords($('sentence'), job.words, { pictures: kid.prefs.pictures });
   renderSteps();
+  // The map: the train waits at the start, and drives across when "Drive to …" is ticked.
+  trainMap.at = doneSet().has('drive') ? 1 : 0;
+  trainMap.draw({ A: CITY_SPOTS[job.from.city], B: CITY_SPOTS[job.to.city], fromName: job.from.city, toName: job.to.city,
+    label: `Map of the trip from ${job.from.city} to ${job.to.city}` });
   show('job');
 }
+
+const trainMap = new RouteMap($('jobMap'), { vehicle: '🚂', side: true });   // 🚂 faces left; it is flipped to face the way it goes
 
 // Steps to tick off. Ticks are kept on this device so a reload does not lose them.
 const doneKey = () => 'ym.steps.' + state.job.id;
@@ -87,6 +95,7 @@ $('steps').onclick = e => {
   if (done.has(key)) done.delete(key);
   else { done.add(key); ding(); say(step.say); }
   localStorage.setItem(doneKey(), JSON.stringify([...done]));
+  if (key === 'drive') trainMap.move(done.has(key) ? 1 : 0, done.has(key) ? 4 : 1.5);
   renderSteps();
   if (!$('deliver').disabled) { whistle(); $('deliver').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 };

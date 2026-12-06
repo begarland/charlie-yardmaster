@@ -7,7 +7,8 @@
 // the kid does it, and the flight moves on by itself. "Wait" stops the bar; "I'm ready" then moves on.
 import { $, esc, say, hush, ding, radioStatic, wait } from '/shared.js';
 import { showWords, readWords, tapWords, plainTokens, stopReading } from '/words.js';
-import { VIEW, NATION, BORDERS, SPOTS } from '/usmap.js';
+import { SPOTS } from '/usmap.js';
+import { RouteMap } from '/routemap.js';
 
 let job = null, kid = null, events = {};
 // A new flight starts with the boarding pass being read out (words lighting up); the steps wait until then.
@@ -119,64 +120,15 @@ function gatesOf() {
 }
 
 // ---------- the map ----------
-// The route is a gentle curve from one airport to the other; the plane moves along it as the flight goes on: still at
-// the gate until take off, then a bit further with each step in the air, and at the new airport once it has landed.
-let curve = null, planeAt = 0, planeAnim = 0;
-const bez = (t, a, c, b) => (1 - t) ** 2 * a + 2 * (1 - t) * t * c + t ** 2 * b;
+// The plane moves along the route as the flight goes on: still at the gate until take off, then a bit further with
+// each step in the air, and at the new airport once it has landed.
+const map = new RouteMap($('flightMap'), { vehicle: '✈️', turn: 45 });   // the ✈️ picture points up and right
 function drawMap() {
-  const f = job.flight, A = SPOTS[f.fromCode], B = SPOTS[f.toCode];
-  $('flightMap').hidden = !A || !B;   // an airport a parent added has no spot on the map
-  if (!A || !B) { curve = null; return; }
-  // Bend the line a little, toward the top of the map.
-  const [dx, dy] = [B[0] - A[0], B[1] - A[1]], len = Math.hypot(dx, dy) || 1;
-  let [nx, ny] = [-dy / len, dx / len]; if (ny > 0) [nx, ny] = [-nx, -ny];
-  const C = [(A[0] + B[0]) / 2 + nx * len * 0.18, (A[1] + B[1]) / 2 + ny * len * 0.18];
-  curve = { A, B, C };
-  // Zoom in on the route: a short hop fills the map, a long flight shows the whole country.
-  const [W, H] = VIEW.split(' ').slice(2).map(Number), aspect = W / H, pad = 80;
-  const xs = [A[0], B[0], C[0]], ys = [A[1], B[1], C[1]];
-  let x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
-  let w = Math.max(x1 - x0, 380), h = Math.max(y1 - y0, 380 / aspect);
-  if (w / h > aspect) h = w / aspect; else w = h * aspect;
-  if (w > W) { w = W; h = H; }
-  const cx = Math.min(Math.max((x0 + x1) / 2, w / 2), W - w / 2), cy = Math.min(Math.max((y0 + y1) / 2, h / 2), H - h / 2);
-  const k = w / W;   // so the plane, dots and names stay the same size on screen at any zoom
-  const label = (p, code, cls) => `<g class="spot ${cls}"><circle cx="${p[0]}" cy="${p[1]}" r="${9 * k}"/>
-    <text x="${p[0]}" y="${p[1] + (p[1] > cy + h / 2 - 60 * k ? -26 : 44) * k}" font-size="${28 * k}">${esc(code)}</text></g>`;
-  $('flightMap').innerHTML = `<svg viewBox="${cx - w / 2} ${cy - h / 2} ${w} ${h}" role="img" aria-label="Map of the flight from ${esc(job.from.city)} to ${esc(job.to.city)}">
-    <path class="land" d="${NATION}"/><path class="borders" d="${BORDERS}"/>
-    ${Object.values(SPOTS).map(p => `<circle class="dot" cx="${p[0]}" cy="${p[1]}" r="${4 * k}"/>`).join('')}
-    <path class="route" d="M${A} Q${C} ${B}"/><path class="route flown" id="routeFlown" d=""/>
-    <text class="plane" id="mapPlane" font-size="${42 * k}">✈️</text>
-    ${label(A, f.fromCode, 'from')}${label(B, f.toCode, 'to')}
-  </svg>`;
-  placePlane(planeAt);
+  const f = job.flight;
+  map.draw({ A: SPOTS[f.fromCode], B: SPOTS[f.toCode], fromName: f.fromCode, toName: f.toCode, dots: Object.values(SPOTS),
+    label: `Map of the flight from ${job.from.city} to ${job.to.city}` });
 }
-function placePlane(t) {
-  planeAt = t;
-  if (!curve) return;
-  const { A, B, C } = curve, x = bez(t, A[0], C[0], B[0]), y = bez(t, A[1], C[1], B[1]);
-  // Heading from the curve's direction; the ✈️ picture points up and right, so turn it 45° more.
-  const hx = 2 * (1 - t) * (C[0] - A[0]) + 2 * t * (B[0] - C[0]), hy = 2 * (1 - t) * (C[1] - A[1]) + 2 * t * (B[1] - C[1]);
-  const deg = Math.atan2(hy, hx) * 180 / Math.PI + 45;
-  $('mapPlane')?.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${deg.toFixed(1)})`);
-  // The part already flown: the same curve, cut at t.
-  const c1 = [A[0] + t * (C[0] - A[0]), A[1] + t * (C[1] - A[1])];
-  $('routeFlown')?.setAttribute('d', t > 0 ? `M${A} Q${c1} ${x},${y}` : '');
-}
-// Glide the plane to `to` over `secs` (steady when a step's timer is running, eased otherwise).
-function movePlane(to, secs, steady = false) {
-  cancelAnimationFrame(planeAnim);
-  const from = planeAt, start = performance.now();
-  if (Math.abs(to - from) < 0.001) return;
-  const frame = now => {
-    const k = Math.min(1, (now - start) / (secs * 1000)), e = steady ? k : 1 - (1 - k) ** 3;
-    placePlane(from + (to - from) * e);
-    if (k < 1) planeAnim = requestAnimationFrame(frame);
-  };
-  planeAnim = requestAnimationFrame(frame);
-}
-const stopPlane = () => cancelAnimationFrame(planeAnim);
+const movePlane = (...a) => map.move(...a), stopPlane = () => map.stop();
 // How far along the plane is once `n` steps are done: 0 until take off, 1 once landed. Each thing to do in the air
 // moves it by its share of the flying time, so "Take off! Fly to …" covers the most map; radio calls don't move it.
 function flownAt(steps, n) {
@@ -280,7 +232,7 @@ export function openFlight(theJob, theKid) {
   $('fromGate').textContent = 'Gate ' + depGate; $('toGate').textContent = 'Gate ' + arrGate;
   showWords($('flightSentence'), job.words, { pictures: kid.prefs.pictures });
   showCopilot(); showAuto();
-  stopPlane(); planeAt = flownAt(stepsOf(), doneCount()); drawMap();
+  stopPlane(); map.at = flownAt(stepsOf(), doneCount()); drawMap();
   boarded = doneCount() > 0;
   render();
   if (!boarded) board(job.id);
