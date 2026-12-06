@@ -1,10 +1,12 @@
 // Plane mode: the kid is the pilot. Each flight is a list of steps done in order: things to do with the toy
 // plane, and radio calls to the control tower. For a radio call the kid reads their line aloud while holding
 // the talk button; letting go (after a real hold) brings the tower's answer, spoken in its own voice with a crackle of static.
-import { $, esc, photoUrl, say, hush, ding, radioStatic, wait } from '/shared.js';
+// Copilot mode (a switch on the flight screen, kept on this device): the copilot reads the kid's radio lines for them
+// and the tower answers, so the kid only does the flying.
+import { $, esc, say, hush, ding, radioStatic, wait } from '/shared.js';
 import { showWords, readWords, tapWords, plainTokens, stopReading } from '/words.js';
 
-let job = null, kid = null, engines = [], events = {};
+let job = null, kid = null, events = {};
 const doneKey = () => 'ym.flight.' + job.id;
 const doneCount = () => +localStorage.getItem(doneKey()) || 0;
 const setDone = n => localStorage.setItem(doneKey(), String(n));
@@ -14,12 +16,8 @@ const theLoad = name => /^[A-Z]/.test(name) || /^(a|an|the) /.test(name) ? name 
 
 function stepsOf() {
   const f = job.flight, cs = f.callsign, from = job.from.city, to = job.to.city, load = job.cars[0];
-  const plane = job.engine && engines.find(e => e.id === job.engine.id);
-  const planePic = plane?.photo ? `<img src="${photoUrl(plane.photo)}" alt="">` : '✈️';
   const steps = [
-    { type: 'do', pics: `${planePic}<span>${esc(load.cargoEmoji)}</span>`,
-      label: `${job.engine ? `Get <b>${esc(job.engine.name)}</b>.` : 'Pick any plane.'}<br>Load <b>${esc(theLoad(load.cargo))}</b>.`,
-      say: `${job.engine ? `Get ${job.engine.name}.` : 'Pick any plane.'} Load ${theLoad(load.cargo)}.` },
+    { type: 'do', pics: `✈️<span>${esc(load.cargoEmoji)}</span>`, label: `Load <b>${esc(theLoad(load.cargo))}</b>.`, say: `Load ${theLoad(load.cargo)}.` },
     { type: 'radio', line: `${from} Tower, this is ${cs}. Ready to taxi.`, reply: `${cs}, taxi to runway ${f.depRunway}.` },
     { type: 'do', pics: '🛞', label: `Taxi to runway <b>${f.depRunway}</b>.`, say: `Taxi to runway ${f.depRunway}.` },
     { type: 'radio', line: `${from} Tower, ${cs}. Ready for takeoff, runway ${f.depRunway}.`,
@@ -48,9 +46,9 @@ function render() {
     if (i > n) return '';
     const done = i < n;
     if (s.type === 'radio') return `<li class="fstep radio${done ? ' done' : ' now'}" data-i="${i}">
-        <div class="who">📻 ${done ? 'You said' : 'Say to the tower:'}</div>
+        <div class="who">${copilot() ? `🧑‍✈️ ${done ? 'Copilot said' : 'Copilot is calling the tower…'}` : `📻 ${done ? 'You said' : 'Say to the tower:'}`}</div>
         <p class="sentence line" data-line="${i}"></p>
-        ${done ? '' : `<div class="row left"><button class="btn small hear">🔊 Hear it</button>
+        ${done || copilot() ? '' : `<div class="row left"><button class="btn small hear">🔊 Hear it</button>
           <button class="btn talk"><span class="mic" aria-hidden="true">🎙️</span> <span class="idle">Hold to talk</span><span class="live">Talking…</span><span class="sent">Over!</span><span class="short">Hold it down!</span></button></div>`}
         <div class="bubble"${done ? '' : ' hidden'}><span class="tower"><span aria-hidden="true">📡</span> Tower:</span><span class="reply">${done ? esc(s.reply) : ''}</span></div>
       </li>`;
@@ -71,17 +69,20 @@ function render() {
     if (!waiting.isConnected) return;
     waiting.classList.remove('waiting');
     const b = waiting.querySelector('.did'); b.disabled = false; b.textContent = '✓ It landed!';
-    say('The plane landed. Now ask the tower again.');
+    say(copilot() ? 'The plane landed.' : 'The plane landed. Now ask the tower again.');
   }, 5000);
+  // With the copilot on, a radio call happens by itself.
+  if (copilot() && steps[n]?.type === 'radio') setTimeout(copilotCall, 700);
   return steps;
 }
 
-export function openFlight(theJob, theKid, theEngines) {
-  job = theJob; kid = theKid; engines = theEngines;
+export function openFlight(theJob, theKid) {
+  job = theJob; kid = theKid;
   const f = job.flight;
   $('fromCode').textContent = f.fromCode; $('fromCity').textContent = job.from.city;
   $('toCode').textContent = f.toCode; $('toCity').textContent = job.to.city;
   showWords($('flightSentence'), job.words, { pictures: kid.prefs.pictures });
+  showCopilot();
   render();
 }
 export const readFlight = () => readWords($('flightSentence'));
@@ -98,7 +99,7 @@ async function towerAnswers(li) {
   busy = true;
   const steps = stepsOf(), i = +li.dataset.i, step = steps[i];
   const talk = li.querySelector('.talk');
-  talk.disabled = true; talk.classList.remove('talking'); talk.classList.add('over');
+  if (talk) { talk.disabled = true; talk.classList.remove('talking'); talk.classList.add('over'); }
   radioStatic(0.25);
   await wait(700);
   const bubble = li.querySelector('.bubble');
@@ -113,6 +114,35 @@ async function towerAnswers(li) {
   busy = false;
   render();
 }
+
+// ---------- copilot ----------
+const COPILOT_KEY = 'ym.copilot';
+const copilot = () => localStorage.getItem(COPILOT_KEY) === 'on';
+function showCopilot() {
+  $('copilot').setAttribute('aria-pressed', copilot());
+  $('copilot').innerHTML = `<span aria-hidden="true">🧑‍✈️</span> Copilot ${copilot() ? 'on' : 'off'}`;
+}
+// The copilot reads the current radio line (lighting up each word), then the tower answers.
+async function copilotCall() {
+  if (!copilot() || busy || $('flight').hidden || !job) return;
+  const li = $('fsteps').querySelector('.fstep.radio.now');
+  if (!li) return;
+  busy = true;
+  // Let whatever is being said finish first ("Taxi to runway 9."), for up to 8 seconds.
+  for (let t = 0; t < 40 && window.speechSynthesis?.speaking; t++) await wait(200);
+  radioStatic(0.12, 0.05);
+  await wait(300);
+  await readWords(li.querySelector('[data-line]'));
+  busy = false;
+  if (li.isConnected && copilot()) towerAnswers(li);
+}
+$('copilot').onclick = () => {
+  localStorage.setItem(COPILOT_KEY, copilot() ? 'off' : 'on');
+  showCopilot();
+  hush(); stopReading();
+  if (!busy && job) render();
+  say(copilot() ? 'Copilot is on. I will talk to the tower for you.' : 'Copilot is off. You talk to the tower.');
+};
 // Hold the button while talking, like a real radio, and let go when done.
 // On a touch screen the button takes the whole touch (touchstart with preventDefault), so the iPad's own long-press
 // gesture never starts: that gesture used to cancel the touch, which looked like letting go straight away.

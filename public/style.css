@@ -172,3 +172,5 @@ h1, h2, p { margin: 0; }
 .city-stamp.air .n { font-size: 24px; font-weight: 700; letter-spacing: .06em; }
 .city-stamp.got.air { background: #eaf4ff; }
 @media (prefers-reduced-motion: reduce) { .landing, .btn.talk.talking, #landed { animation: none; } }
+
+.chip.copilot[aria-pressed="true"] { background: var(--green); color: #fff; }

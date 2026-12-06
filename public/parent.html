@@ -42,7 +42,7 @@
     </header>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="progress" aria-selected="true">Progress</button>
-      <button role="tab" data-tab="engines">Engines &amp; planes</button>
+      <button role="tab" data-tab="engines">Engines</button>
       <button role="tab" data-tab="cars">Cars</button>
       <button role="tab" data-tab="places">Cities &amp; airports</button>
       <button role="tab" data-tab="settings">Settings</button>
@@ -67,20 +67,18 @@
 
     <div id="tab-engines" class="tab" hidden>
       <div class="card">
-        <h2>Add an engine or a plane</h2>
-        <p class="muted">Take a picture of one of your train engines or toy planes. The app picks one of these for each train job or flight.</p>
+        <h2>Add an engine</h2>
+        <p class="muted">Take a picture of one of your train engines. The app picks one of these for each train job.</p>
         <form id="addEngine" class="inline">
-          <select name="kind" aria-label="Engine or plane"><option value="train">🚂 Train engine</option><option value="plane">✈️ Plane</option></select>
+          <input type="hidden" name="kind" value="train">
           <input name="name" placeholder="Name, e.g. Red engine" required maxlength="40">
           <label class="file">📷 Picture <input name="photo" type="file" accept="image/*"></label>
           <span class="preview" id="enginePreview"></span>
           <button class="primary">Add engine</button>
         </form>
       </div>
-      <h2>Train engines</h2>
       <div class="grid" id="engines"></div>
-      <h2>Planes</h2>
-      <div class="grid" id="planes"></div>
+      <div class="grid" id="planes" hidden></div>
     </div>
 
     <div id="tab-cars" class="tab" hidden>

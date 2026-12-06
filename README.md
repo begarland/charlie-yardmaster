@@ -9,11 +9,12 @@ Every word can be tapped to hear it, **Read it to me** reads the whole job (ligh
 and key words carry a picture (switch pictures off on the parent page as reading grows). The kid ticks off each step,
 taps **Delivered!**, and collects city stamps.
 
-**Plane mode** (✈️ Fly a plane): the kid is the pilot, with a call sign like "Charlie 27", a plane, a load and two of
+**Plane mode** (✈️ Fly a plane): the kid is the pilot of their own pretend plane, with a call sign like "Charlie 27", a load and two of
 about 30 major US airports (Charleston, SC included). The flight is a list of steps done in order. For radio calls the kid
 reads their line aloud while holding the talk button, and the tower answers in its own voice with radio static
 ("Charlie 27, cleared for takeoff, runway 9!"). About one flight in three, the tower says to hold short while another
-plane lands. Flight steps live in `public/flight.js`; flights are made by `makeFlight` in `lib/jobs.js`.
+plane lands. With **Copilot on** (a switch on the flight screen, remembered on the device) the copilot reads the radio lines
+and the tower answers by itself; the kid only taps Done for what they act out. Flight steps live in `public/flight.js`; flights are made by `makeFlight` in `lib/jobs.js`.
 
 The parent page (`/parent.html`) shows progress (deliveries, days, cities, cargo, recent jobs) and is where you add
 photos of your own engines and cars, set how many of each car you own, edit cargo, cities and places inside cities,
