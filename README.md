@@ -17,6 +17,9 @@ plane lands. With **Copilot on** (a switch on the flight screen, remembered on t
 and the tower answers by itself; the kid only taps Done for what they act out. During the flight the **tower calls the pilot** (`enRoute` in `public/flight.js`): sometimes a climb, then two or three of
 bumpy air, other planes, a storm to fly around, geese, a rainbow or strong wind, and always a call to go down before landing.
 The kid (or the copilot) answers each one. The mix is picked from the flight's id, so it stays the same if the page is reopened.
+Each flight has a departure and an arrival **gate** (`GATES` in `public/flight.js`), on the boarding pass and in the steps
+and radio calls. They follow each airport's real concourse letters and rough gate ranges (ATL B12, ORD K14, CHS A4,
+LAX 54…), picked from the flight's id. An airport not in the list gets gates 1–20.
 Take-off time grows with the distance between the airports (`WHERE` and `flySecs` in `public/flight.js`): about
 10 seconds for a short hop up to 40 for the longest.
 With **Auto steps on** (a second switch) there are no Done taps either: each step is read out,

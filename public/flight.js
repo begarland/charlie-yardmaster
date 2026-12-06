@@ -70,15 +70,61 @@ function miles(a, b) {
 // About 10 seconds for a short hop, 1 more for every 100 miles, up to 40.
 const flySecs = mi => mi == null ? 16 : Math.round(Math.min(40, Math.max(10, 8 + mi / 100)));
 
+// Gates, by each airport's real concourse letters and gate number ranges (as [letter, first, last]; '' for airports
+// that number their gates without letters). The ranges are close, not exact: real gates come and go.
+const GATES = {
+  ANC: [['A', 1, 10], ['B', 1, 9], ['C', 1, 10]],
+  ATL: [['T', 1, 17], ['A', 1, 34], ['B', 1, 36], ['C', 1, 59], ['D', 1, 46], ['E', 1, 37], ['F', 1, 14]],
+  BOS: [['A', 1, 22], ['B', 1, 38], ['C', 11, 42], ['E', 1, 12]],
+  CHS: [['A', 1, 5], ['B', 1, 10]],
+  CLT: [['A', 1, 29], ['B', 1, 16], ['C', 1, 19], ['D', 1, 13], ['E', 1, 38]],
+  ORD: [['B', 1, 22], ['C', 1, 32], ['E', 1, 18], ['F', 1, 14], ['H', 1, 18], ['K', 1, 20], ['L', 1, 24], ['M', 1, 21]],
+  DFW: [['A', 8, 39], ['B', 1, 49], ['C', 2, 39], ['D', 1, 40], ['E', 2, 38]],
+  DEN: [['A', 1, 72], ['B', 1, 95], ['C', 16, 59]],
+  DTW: [['A', 1, 76], ['B', 1, 24], ['C', 1, 24], ['D', 1, 26]],
+  HNL: [['', 1, 34]],
+  IAH: [['A', 1, 30], ['B', 1, 88], ['C', 1, 45], ['D', 1, 12], ['E', 1, 24]],
+  MCI: [['', 30, 68]],
+  LAS: [['A', 1, 26], ['B', 1, 26], ['C', 1, 25], ['D', 1, 58], ['E', 1, 16]],
+  LAX: [['', 10, 89]],
+  MIA: [['D', 1, 60], ['E', 2, 33], ['F', 3, 23], ['G', 2, 19], ['H', 3, 17], ['J', 2, 20]],
+  MSP: [['A', 1, 14], ['B', 1, 16], ['C', 1, 27], ['D', 1, 6], ['E', 1, 16], ['F', 1, 16], ['G', 1, 22]],
+  BNA: [['A', 1, 8], ['B', 1, 12], ['C', 1, 25], ['D', 1, 10]],
+  MSY: [['A', 1, 12], ['B', 1, 12], ['C', 1, 11]],
+  JFK: [['A', 2, 7], ['B', 18, 55]],
+  MCO: [['', 1, 129]],
+  PHL: [['A', 1, 26], ['B', 1, 16], ['C', 16, 31], ['D', 1, 16], ['E', 1, 17], ['F', 1, 39]],
+  PHX: [['A', 1, 30], ['B', 1, 28], ['C', 1, 30], ['D', 1, 20], ['F', 1, 15]],
+  PDX: [['A', 1, 12], ['B', 1, 6], ['C', 1, 25], ['D', 1, 15], ['E', 1, 15]],
+  SLC: [['A', 1, 47], ['B', 1, 40]],
+  SAN: [['', 1, 51]],
+  SFO: [['A', 1, 15], ['B', 1, 27], ['C', 2, 11], ['D', 1, 16], ['E', 1, 13], ['F', 1, 22], ['G', 1, 14]],
+  SEA: [['A', 1, 16], ['B', 1, 16], ['C', 1, 20], ['D', 1, 11], ['N', 1, 20], ['S', 1, 16]],
+  STL: [['A', 2, 21], ['E', 2, 33]],
+  DCA: [['', 1, 59]],
+};
+function gate(code, rand) {
+  const opts = GATES[code] || [['', 1, 20]];
+  const [letter, lo, hi] = opts[Math.floor(rand() * opts.length)];
+  return letter + (lo + Math.floor(rand() * (hi - lo + 1)));
+}
+// The flight's two gates, the same every time it is opened.
+function gatesOf() {
+  const rand = rng(job.id + ':gates');
+  return [gate(job.flight.fromCode, rand), gate(job.flight.toCode, rand)];
+}
+
 // "the puppies", but "Grammy" and "a doctor" as they are.
 const theLoad = name => /^[A-Z]/.test(name) || /^(a|an|the) /.test(name) ? name : 'the ' + name;
 
 function stepsOf() {
   const f = job.flight, cs = f.callsign, from = job.from.city, to = job.to.city, load = job.cars[0];
+  const [depGate, arrGate] = gatesOf();
   const mi = miles(f.fromCode, f.toCode), far = mi > 1500 ? ' It is a long way!' : '';
   const steps = [
-    { type: 'do', secs: 12, pics: `✈️<span>${esc(load.cargoEmoji)}</span>`, label: `Load <b>${esc(theLoad(load.cargo))}</b>.`, say: `Load ${theLoad(load.cargo)}.` },
-    { type: 'radio', line: `${from} Tower, this is ${cs}. Ready to taxi.`, reply: `${cs}, taxi to runway ${f.depRunway}.` },
+    { type: 'do', secs: 12, pics: `✈️<span>${esc(load.cargoEmoji)}</span>`, label: `At gate <b>${depGate}</b>, load <b>${esc(theLoad(load.cargo))}</b>.`,
+      say: `At gate ${depGate}, load ${theLoad(load.cargo)}.` },
+    { type: 'radio', line: `${from} Tower, this is ${cs} at gate ${depGate}. Ready to taxi.`, reply: `${cs}, taxi to runway ${f.depRunway}.` },
     { type: 'do', secs: 9, pics: '🛞', label: `Taxi to runway <b>${f.depRunway}</b>.`, say: `Taxi to runway ${f.depRunway}.` },
     { type: 'radio', line: `${from} Tower, ${cs}. Ready for takeoff, runway ${f.depRunway}.`,
       reply: f.hold ? `${cs}, hold short of runway ${f.depRunway}. A plane is landing.` : `${cs}, cleared for takeoff, runway ${f.depRunway}. Have a good flight!` },
@@ -92,9 +138,9 @@ function stepsOf() {
     ...enRoute(cs, to, rng(job.id)),
     { type: 'radio', line: `${to} Tower, this is ${cs}. Ready to land.`, reply: `${cs}, cleared to land, runway ${f.arrRunway}.` },
     { type: 'do', secs: 9, pics: '🛬', label: `Land on runway <b>${f.arrRunway}</b>.`, say: `Land on runway ${f.arrRunway}.` },
-    { type: 'radio', line: `${to} Tower, ${cs} is on the ground.`, reply: `Welcome to ${to}, ${cs}! Taxi to the gate.` },
-    { type: 'do', secs: 14, pics: `🧳<span>${esc(load.cargoEmoji)}</span>`, label: `Taxi to the gate. Unload <b>${esc(theLoad(load.cargo))}</b>.`,
-      say: `Taxi to the gate. Unload ${theLoad(load.cargo)}.` },
+    { type: 'radio', line: `${to} Tower, ${cs} is on the ground.`, reply: `Welcome to ${to}, ${cs}! Taxi to gate ${arrGate}.` },
+    { type: 'do', secs: 14, pics: `🧳<span>${esc(load.cargoEmoji)}</span>`, label: `Taxi to gate <b>${arrGate}</b>. Unload <b>${esc(theLoad(load.cargo))}</b>.`,
+      say: `Taxi to gate ${arrGate}. Unload ${theLoad(load.cargo)}.` },
   );
   return steps;
 }
@@ -157,6 +203,8 @@ export function openFlight(theJob, theKid) {
   const f = job.flight;
   $('fromCode').textContent = f.fromCode; $('fromCity').textContent = job.from.city;
   $('toCode').textContent = f.toCode; $('toCity').textContent = job.to.city;
+  const [depGate, arrGate] = gatesOf();
+  $('fromGate').textContent = 'Gate ' + depGate; $('toGate').textContent = 'Gate ' + arrGate;
   showWords($('flightSentence'), job.words, { pictures: kid.prefs.pictures });
   showCopilot(); showAuto();
   render();
