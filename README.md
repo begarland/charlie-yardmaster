@@ -17,6 +17,8 @@ plane lands. With **Copilot on** (a switch on the flight screen, remembered on t
 and the tower answers by itself; the kid only taps Done for what they act out. During the flight the **tower calls the pilot** (`enRoute` in `public/flight.js`): sometimes a climb, then two or three of
 bumpy air, other planes, a storm to fly around, geese, a rainbow or strong wind, and always a call to go down before landing.
 The kid (or the copilot) answers each one. The mix is picked from the flight's id, so it stays the same if the page is reopened.
+Take-off time grows with the distance between the airports (`WHERE` and `flySecs` in `public/flight.js`): about
+10 seconds for a short hop up to 40 for the longest.
 With **Auto steps on** (a second switch) there are no Done taps either: each step is read out,
 a bar fills while the kid does it (about 9–22 seconds, set by `secs` in `public/flight.js`), and the flight moves on.
 "✋ Wait" stops the bar; "👍 I'm ready" then moves on. Flight steps live in `public/flight.js`; flights are made by `makeFlight` in `lib/jobs.js`.

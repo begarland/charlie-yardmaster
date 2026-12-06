@@ -51,11 +51,31 @@ function enRoute(cs, to, rand) {
   return steps;
 }
 
+// Where the airports are (latitude, longitude), so a long flight gives more time to fly. An airport added by a parent
+// that isn't here gets a middling time.
+const WHERE = {
+  ANC: [61.17, -150.0], ATL: [33.64, -84.43], BOS: [42.36, -71.01], CHS: [32.9, -80.04], CLT: [35.21, -80.94], ORD: [41.97, -87.91],
+  DFW: [32.9, -97.04], DEN: [39.86, -104.67], DTW: [42.21, -83.35], HNL: [21.32, -157.92], IAH: [29.98, -95.34], MCI: [39.3, -94.71],
+  LAS: [36.08, -115.15], LAX: [33.94, -118.41], MIA: [25.79, -80.29], MSP: [44.88, -93.22], BNA: [36.12, -86.68], MSY: [29.99, -90.26],
+  JFK: [40.64, -73.78], MCO: [28.43, -81.31], PHL: [39.87, -75.24], PHX: [33.43, -112.01], PDX: [45.59, -122.6], SLC: [40.79, -111.98],
+  SAN: [32.73, -117.19], SFO: [37.62, -122.38], SEA: [47.45, -122.31], STL: [38.75, -90.37], DCA: [38.85, -77.04],
+};
+function miles(a, b) {
+  const p = WHERE[a], q = WHERE[b];
+  if (!p || !q) return null;
+  const rad = Math.PI / 180, dLat = (q[0] - p[0]) * rad, dLon = (q[1] - p[1]) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(p[0] * rad) * Math.cos(q[0] * rad) * Math.sin(dLon / 2) ** 2;
+  return 3959 * 2 * Math.asin(Math.sqrt(h));
+}
+// About 10 seconds for a short hop, 1 more for every 100 miles, up to 40.
+const flySecs = mi => mi == null ? 16 : Math.round(Math.min(40, Math.max(10, 8 + mi / 100)));
+
 // "the puppies", but "Grammy" and "a doctor" as they are.
 const theLoad = name => /^[A-Z]/.test(name) || /^(a|an|the) /.test(name) ? name : 'the ' + name;
 
 function stepsOf() {
   const f = job.flight, cs = f.callsign, from = job.from.city, to = job.to.city, load = job.cars[0];
+  const mi = miles(f.fromCode, f.toCode), far = mi > 1500 ? ' It is a long way!' : '';
   const steps = [
     { type: 'do', secs: 12, pics: `✈️<span>${esc(load.cargoEmoji)}</span>`, label: `Load <b>${esc(theLoad(load.cargo))}</b>.`, say: `Load ${theLoad(load.cargo)}.` },
     { type: 'radio', line: `${from} Tower, this is ${cs}. Ready to taxi.`, reply: `${cs}, taxi to runway ${f.depRunway}.` },
@@ -68,7 +88,7 @@ function stepsOf() {
     { type: 'radio', line: `${from} Tower, ${cs}. Ready for takeoff.`, reply: `${cs}, cleared for takeoff, runway ${f.depRunway}. Have a good flight!` },
   );
   steps.push(
-    { type: 'do', secs: 10, pics: '🛫', label: `Take off! Fly to <b>${esc(to)}</b>.`, say: `Take off! Fly to ${to}.` },
+    { type: 'do', secs: flySecs(mi), pics: '🛫', label: `Take off! Fly to <b>${esc(to)}</b>.${far}`, say: `Take off! Fly to ${to}.${far}` },
     ...enRoute(cs, to, rng(job.id)),
     { type: 'radio', line: `${to} Tower, this is ${cs}. Ready to land.`, reply: `${cs}, cleared to land, runway ${f.arrRunway}.` },
     { type: 'do', secs: 9, pics: '🛬', label: `Land on runway <b>${f.arrRunway}</b>.`, say: `Land on runway ${f.arrRunway}.` },
@@ -156,6 +176,7 @@ async function towerCalls(i, my) {
   busy = true;
   const step = stepsOf()[i];
   for (let t = 0; t < 40 && window.speechSynthesis?.speaking; t++) await wait(200);
+  $('fsteps').querySelector(`.fstep[data-i="${i}"] .incoming`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   radioStatic(0.3); ding();
   await wait(600);
   await say(step.tower, { tower: true, rate: 0.95 });
@@ -181,6 +202,7 @@ async function towerAnswers(li) {
   await wait(700);
   const bubble = li.querySelector('.bubble');
   bubble.hidden = false;
+  bubble.scrollIntoView({ behavior: 'smooth', block: 'center' });
   li.querySelector('.reply').textContent = step.reply;
   radioStatic(0.2, 0.05);
   await wait(250);

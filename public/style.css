@@ -187,3 +187,6 @@ h1, h2, p { margin: 0; }
 .fstep.timing .timebar span { animation: fillbar linear forwards; }
 .fstep.paused .timebar span { animation-play-state: paused; background: #f3b33d; }
 @keyframes fillbar { to { width: 100%; } }
+/* Room below the steps, so the newest one (and the tower talking in it) can scroll up to the middle */
+#fsteps { padding-bottom: 35vh; }
+#fsteps:has(+ #landed:not([hidden])) { padding-bottom: 0; }
