@@ -10,6 +10,9 @@ import { showWords, readWords, tapWords, plainTokens, stopReading } from '/words
 import { VIEW, NATION, BORDERS, SPOTS } from '/usmap.js';
 
 let job = null, kid = null, events = {};
+// A new flight starts with the boarding pass being read out (words lighting up); the steps wait until then.
+// If the kid's reading aloud is turned off, a Start button takes its place.
+let boarded = true;
 const doneKey = () => 'ym.flight.' + job.id;
 const doneCount = () => +localStorage.getItem(doneKey()) || 0;
 const setDone = n => localStorage.setItem(doneKey(), String(n));
@@ -240,6 +243,7 @@ function render() {
         <span class="pics" aria-hidden="true">${s.pics}</span><span class="label">${s.label}</span>
         ${done ? '<span class="check" aria-hidden="true"></span>'
           : s.wait ? `<button class="btn go did" disabled>⏳ Wait…</button>`
+          : auto() && !boarded ? `<button class="btn go start">✈️ Start</button>`
           : auto() ? `<button class="btn small pause">✋ Wait</button>` : `<button class="btn go did">✓ Done!</button>`}
         ${s.wait && !done ? '<span class="landing" aria-hidden="true">🛬</span>' : ''}
         ${!done && auto() && !s.wait ? `<span class="timebar" aria-hidden="true"><span style="animation-duration:${s.secs}s"></span></span>` : ''}
@@ -263,7 +267,7 @@ function render() {
   // With the copilot on, a radio call happens by itself.
   if (steps[n]?.type === 'call' && heard !== job.id + ':' + n) setTimeout(() => towerCalls(n, my), 500);
   else if (copilot() && (steps[n]?.type === 'radio' || steps[n]?.type === 'call')) setTimeout(copilotCall, 700);
-  if (auto() && steps[n]?.type === 'do' && !steps[n].wait) autoStep(steps[n], n, my);
+  if (auto() && boarded && steps[n]?.type === 'do' && !steps[n].wait) autoStep(steps[n], n, my);
   return steps;
 }
 
@@ -277,6 +281,20 @@ export function openFlight(theJob, theKid) {
   showWords($('flightSentence'), job.words, { pictures: kid.prefs.pictures });
   showCopilot(); showAuto();
   stopPlane(); planeAt = flownAt(stepsOf(), doneCount()); drawMap();
+  boarded = doneCount() > 0;
+  render();
+  if (!boarded) board(job.id);
+}
+async function board(id) {
+  if (kid.prefs.autoRead === false) return;   // they press Start (or Done) when they have read it
+  await wait(500);
+  for (let t = 0; t < 25 && window.speechSynthesis?.speaking; t++) await wait(200);   // "Here comes your flight!"
+  if (job?.id !== id || boarded || $('flight').hidden) return;
+  await readWords($('flightSentence'));
+  if (job?.id !== id || boarded || $('flight').hidden) return;
+  await wait(700);
+  if (job?.id !== id || boarded) return;
+  boarded = true;
   render();
 }
 export const readFlight = () => readWords($('flightSentence'));
@@ -435,6 +453,7 @@ $('fsteps').addEventListener('click', e => {
   if (!li) return;
   const steps = stepsOf(), i = +li.dataset.i;
   if (e.target.closest('.incoming')) { if (!busy) say(steps[i].tower, { tower: true, rate: 0.95 }); return; }
+  if (e.target.closest('.start')) { boarded = true; stopReading(); hush(); render(); return; }
   if (e.target.closest('.hear')) { readWords(li.querySelector('[data-line]')); return; }
   // Auto steps: "Wait" stops the bar, and the same button, now "I'm ready", moves on.
   if (e.target.closest('.pause') && i === doneCount()) {
@@ -448,6 +467,7 @@ $('fsteps').addEventListener('click', e => {
   // A keyboard press on the talk button (no pointer) still gets an answer.
   if (e.target.closest('.talk') && e.detail === 0) { towerAnswers(li); return; }
   if (e.target.closest('.did') && i === doneCount()) {
+    boarded = true;
     ding(); say(steps[i].say);
     setDone(i + 1); render();
   }

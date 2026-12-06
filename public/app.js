@@ -95,7 +95,8 @@ $('readIt').onclick = () => readWords($('sentence'));
 tapWords($('sentence'));
 
 const showJob = () => state.job.mode === 'plane' ? (openFlight(state.job, state.kid, state.engines), show('flight')) : renderJob();
-const readNew = () => state.job.mode === 'plane' ? readFlight() : readWords($('sentence'));
+// A flight reads its own boarding pass when it opens, before the first step starts (see flight.js).
+const readNew = () => state.job.mode === 'plane' ? null : readWords($('sentence'));
 
 // Back to the open job of this kind, or a new one. (A new job of the other kind replaces an open one.)
 async function getJob(mode, button) {
