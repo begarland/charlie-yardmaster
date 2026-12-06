@@ -165,6 +165,12 @@ h1, h2, p { margin: 0; }
   font-size: clamp(22px, 4.2vmin, 30px); font-weight: 600; line-height: 1.35; }
 .fstep.done .bubble { font-size: 17px; margin-top: 6px; padding: 6px 10px; border-width: 2px; }
 .bubble .tower { white-space: nowrap; color: var(--muted); }
+.bubble.incoming { width: 100%; margin: 0 0 10px; text-align: left; font: inherit; font-size: clamp(22px, 4.2vmin, 30px); font-weight: 600; color: var(--ink); cursor: pointer; flex-wrap: wrap; }
+.bubble.incoming .reply { flex: 1; min-width: 200px; }
+.bubble.incoming .pics { font-size: 1.5em; line-height: 1; }
+.fstep.call.now { background: #fffbea; }
+.fstep.done .bubble.incoming { margin: 0 0 4px; font-size: 17px; }
+.fstep.done .bubble.incoming .pics { font-size: 1.1em; }
 .fstep.waiting { background: #fff4e5; }
 .landing { position: absolute; top: 6px; left: -60px; font-size: 44px; animation: landing 5s linear forwards; }
 @keyframes landing { to { left: 110%; top: 60%; } }

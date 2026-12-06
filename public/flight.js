@@ -13,6 +13,44 @@ const doneKey = () => 'ym.flight.' + job.id;
 const doneCount = () => +localStorage.getItem(doneKey()) || 0;
 const setDone = n => localStorage.setItem(doneKey(), String(n));
 
+// The tower calls the pilot during the flight: bumpy air, other planes, storms, geese. Each flight gets its own
+// few, picked from its id so they stay the same when the page is opened again.
+function rng(seed) {
+  let a = 0; for (const c of String(seed)) a = (a * 31 + c.charCodeAt(0)) | 0;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const call = (pics, tower, line) => ({ type: 'call', pics, tower, line });
+const act = (pics, label, secs) => ({ type: 'do', pics, label, say: label.replace(/<[^>]+>/g, ''), secs });
+function enRoute(cs, to, rand) {
+  const pick = list => list[Math.floor(rand() * list.length)];
+  const events = [
+    () => [call('🎢', `${cs}, bumpy air ahead. Turn on the seat belt sign.`, `Seat belt sign on, ${cs}.`),
+           act('🎢', 'Bumpy air! Shake the plane a little.', 8)],
+    () => { const [what, emo, where] = pick([['a helicopter', '🚁', 'below you'], ['a hot air balloon', '🎈', 'on your right'],
+              ['a little plane', '🛩️', 'on your left'], ['a big jumbo jet', '✈️', 'above you']]);
+            return [call(emo, `${cs}, traffic ahead. There is ${what} ${where}.`, `I see the traffic, ${cs}.`),
+                    act(emo, `Look out the window for <b>${what}</b>.`, 6)]; },
+    () => { const side = pick(['left', 'right']);
+            return [call('⛈️', `${cs}, there is a storm ahead. Turn ${side} to fly around it.`, `Turning ${side}, ${cs}.`),
+                    act('⛈️', `Turn <b>${side}</b>! Fly around the storm.`, 9)]; },
+    () => [call('🪿', `${cs}, watch out! A flock of geese is flying by.`, `I see the geese, ${cs}.`),
+           act('🪿', 'Fly up over the geese!', 7)],
+    () => { const side = pick(['left', 'right']);
+            return [call('🌈', `${cs}, look out your ${side} window. There is a rainbow!`, `I see it! Thank you, ${cs}.`)]; },
+    () => [call('💨', `${cs}, strong wind today. Hold on tight.`, `Holding on tight, ${cs}.`),
+           act('💨', 'Windy! Hold the plane steady.', 7)],
+  ];
+  const steps = [];
+  if (rand() < 0.6) { const ft = pick(['8,000', '10,000', '12,000']);
+    steps.push(call('⬆️', `${cs}, climb to ${ft} feet.`, `Climbing to ${ft} feet, ${cs}.`), act('⬆️', 'Point the nose up and climb!', 6)); }
+  // Two of the others (sometimes three), each once.
+  const order = events.map((e, i) => [rand(), e]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+  for (const e of order.slice(0, rand() < 0.3 ? 3 : 2)) steps.push(...e());
+  steps.push(call('⬇️', `${cs}, you are close to ${to}. Go down to 3,000 feet.`, `Going down to 3,000 feet, ${cs}.`),
+             act('⬇️', 'Point the nose down a little.', 6));
+  return steps;
+}
+
 // "the puppies", but "Grammy" and "a doctor" as they are.
 const theLoad = name => /^[A-Z]/.test(name) || /^(a|an|the) /.test(name) ? name : 'the ' + name;
 
@@ -30,7 +68,8 @@ function stepsOf() {
     { type: 'radio', line: `${from} Tower, ${cs}. Ready for takeoff.`, reply: `${cs}, cleared for takeoff, runway ${f.depRunway}. Have a good flight!` },
   );
   steps.push(
-    { type: 'do', secs: 22, pics: '🛫', label: `Take off! Fly to <b>${esc(to)}</b>.`, say: `Take off! Fly to ${to}.` },
+    { type: 'do', secs: 10, pics: '🛫', label: `Take off! Fly to <b>${esc(to)}</b>.`, say: `Take off! Fly to ${to}.` },
+    ...enRoute(cs, to, rng(job.id)),
     { type: 'radio', line: `${to} Tower, this is ${cs}. Ready to land.`, reply: `${cs}, cleared to land, runway ${f.arrRunway}.` },
     { type: 'do', secs: 9, pics: '🛬', label: `Land on runway <b>${f.arrRunway}</b>.`, say: `Land on runway ${f.arrRunway}.` },
     { type: 'radio', line: `${to} Tower, ${cs} is on the ground.`, reply: `Welcome to ${to}, ${cs}! Taxi to the gate.` },
@@ -48,6 +87,14 @@ function render() {
   $('fsteps').innerHTML = steps.map((s, i) => {
     if (i > n) return '';
     const done = i < n;
+    if (s.type === 'call') return `<li class="fstep radio call${done ? ' done' : ' now'}" data-i="${i}">
+        <button class="bubble incoming" aria-label="Hear the tower again"><span class="tower"><span aria-hidden="true">📡</span> Tower:</span>
+          <span class="reply">${esc(s.tower)}</span><span class="pics" aria-hidden="true">${s.pics}</span></button>
+        <div class="who">${copilot() ? `🧑‍✈️ ${done ? 'Copilot said' : 'Copilot is answering…'}` : `📻 ${done ? 'You said' : 'Say back:'}`}</div>
+        <p class="sentence line" data-line="${i}"></p>
+        ${done || copilot() ? '' : `<div class="row left"><button class="btn small hear">🔊 Hear it</button>
+          <button class="btn talk"><span class="mic" aria-hidden="true">🎙️</span> <span class="idle">Hold to talk</span><span class="live">Talking…</span><span class="sent">Over!</span><span class="short">Hold it down!</span></button></div>`}
+      </li>`;
     if (s.type === 'radio') return `<li class="fstep radio${done ? ' done' : ' now'}" data-i="${i}">
         <div class="who">${copilot() ? `🧑‍✈️ ${done ? 'Copilot said' : 'Copilot is calling the tower…'}` : `📻 ${done ? 'You said' : 'Say to the tower:'}`}</div>
         <p class="sentence line" data-line="${i}"></p>
@@ -79,7 +126,8 @@ function render() {
     say(copilot() ? 'The plane landed.' : 'The plane landed. Now ask the tower again.');
   }, 5000);
   // With the copilot on, a radio call happens by itself.
-  if (copilot() && steps[n]?.type === 'radio') setTimeout(copilotCall, 700);
+  if (steps[n]?.type === 'call' && heard !== job.id + ':' + n) setTimeout(() => towerCalls(n, my), 500);
+  else if (copilot() && (steps[n]?.type === 'radio' || steps[n]?.type === 'call')) setTimeout(copilotCall, 700);
   if (auto() && steps[n]?.type === 'do' && !steps[n].wait) autoStep(steps[n], n, my);
   return steps;
 }
@@ -101,13 +149,34 @@ tapWords($('flightSentence'));
 tapWords($('fsteps'));
 $('flightRead').onclick = () => readFlight();
 
-let talking = false, busy = false;
+let talking = false, busy = false, heard = '';
+// The tower calls first; the talk button waits (busy) until it has finished.
+async function towerCalls(i, my) {
+  if (busy || my !== gen || $('flight').hidden || !job) return;
+  busy = true;
+  const step = stepsOf()[i];
+  for (let t = 0; t < 40 && window.speechSynthesis?.speaking; t++) await wait(200);
+  radioStatic(0.3); ding();
+  await wait(600);
+  await say(step.tower, { tower: true, rate: 0.95 });
+  radioStatic(0.2, 0.05);
+  await wait(300);
+  heard = job.id + ':' + i;
+  busy = false;
+  if (copilot()) copilotCall();
+}
 async function towerAnswers(li) {
   if (busy) return;
   busy = true;
   const steps = stepsOf(), i = +li.dataset.i, step = steps[i];
   const talk = li.querySelector('.talk');
   if (talk) { talk.disabled = true; talk.classList.remove('talking'); talk.classList.add('over'); }
+  if (step.type === 'call') {   // the pilot answered the tower: that's the end of this call
+    radioStatic(0.2, 0.05);
+    await wait(700);
+    setDone(i + 1); busy = false; render();
+    return;
+  }
   radioStatic(0.25);
   await wait(700);
   const bubble = li.querySelector('.bubble');
@@ -224,6 +293,7 @@ $('fsteps').addEventListener('click', e => {
   const li = e.target.closest('.fstep');
   if (!li) return;
   const steps = stepsOf(), i = +li.dataset.i;
+  if (e.target.closest('.incoming')) { if (!busy) say(steps[i].tower, { tower: true, rate: 0.95 }); return; }
   if (e.target.closest('.hear')) { readWords(li.querySelector('[data-line]')); return; }
   // Auto steps: "Wait" stops the bar, and the same button, now "I'm ready", moves on.
   if (e.target.closest('.pause') && i === doneCount()) {
