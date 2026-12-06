@@ -25,6 +25,8 @@ zoomed to fit, with the ✈️ moving along it: at the gate until take off, then
 the air (gliding while a step's timer runs), and at the new airport once landed. The map itself is `public/usmap.js`,
 drawn ahead of time from us-atlas (US Census shapes) with Alaska and Hawaii moved in below; an airport not in its
 list has no spot, and its flights show no map.
+On a sideways iPad the flight screen is two columns: boarding pass and map on the left, filling the screen, and the steps
+on the right, scrolling on their own. Upright, everything stacks with the map pinned to the top.
 Take-off time grows with the distance between the airports (`WHERE` and `flySecs` in `public/flight.js`): about
 10 seconds for a short hop up to 40 for the longest.
 With **Auto steps on** (a second switch) there are no Done taps either: each step is read out,

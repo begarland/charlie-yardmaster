@@ -206,3 +206,24 @@ h1, h2, p { margin: 0; }
 .fmap .spot.to circle { fill: var(--yellow); }
 .fmap .spot text { font-family: Fredoka, sans-serif; font-weight: 700; text-anchor: middle; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 5px; vector-effect: non-scaling-stroke; }
 .fmap .plane { text-anchor: middle; dominant-baseline: central; }
+
+/* Flights side by side on a sideways iPad: boarding pass and map stay on the left, the steps scroll on the right.
+   Upright, the two halves just stack as before. */
+.fleft, .fright { display: contents; }
+@media (orientation: landscape) and (min-width: 900px) {
+  #flight.screen { box-sizing: border-box; height: 100dvh; min-height: 0; max-width: none; display: grid;
+    grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 22px; row-gap: 12px; }
+  #flight > .bar { grid-column: 1 / -1; }
+  /* The left side fills the screen and stays; only the steps scroll. */
+  #flight .fleft { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  #flight .fright { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    padding: 4px 6px 0 2px; }
+  #flight .ticket { flex: none; }
+  #flight .orders { padding: 12px 18px; gap: 8px; }
+  #flight .sentence { font-size: clamp(22px, 3.4vmin, 30px); line-height: 1.6; }
+  #flight .orders .tip { display: none; }
+  #flight .codes b { font-size: clamp(34px, 6vmin, 52px); }
+  #flight .fmap { position: relative; flex: 1 1 0; min-height: 120px; width: auto; margin: 0 0 6px; padding: 0; }
+  #flight .fmap svg { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); max-height: none; aspect-ratio: auto; }
+  #flight .fprogress, #flight #landed { flex: none; }
+}
