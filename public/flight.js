@@ -1,6 +1,6 @@
 // Plane mode: the kid is the pilot. Each flight is a list of steps done in order: things to do with the toy
 // plane, and radio calls to the control tower. For a radio call the kid reads their line aloud while holding
-// the talk button; letting go brings the tower's answer, spoken in its own voice with a crackle of static.
+// the talk button; letting go (after a real hold) brings the tower's answer, spoken in its own voice with a crackle of static.
 import { $, esc, photoUrl, say, hush, ding, radioStatic, wait } from '/shared.js';
 import { showWords, readWords, tapWords, plainTokens, stopReading } from '/words.js';
 
@@ -51,7 +51,7 @@ function render() {
         <div class="who">📻 ${done ? 'You said' : 'Say to the tower:'}</div>
         <p class="sentence line" data-line="${i}"></p>
         ${done ? '' : `<div class="row left"><button class="btn small hear">🔊 Hear it</button>
-          <button class="btn talk"><span class="mic" aria-hidden="true">🎙️</span> <span class="talk-text">Hold to talk</span></button></div>`}
+          <button class="btn talk"><span class="mic" aria-hidden="true">🎙️</span> <span class="idle">Hold to talk</span><span class="live">Talking…</span><span class="sent">Over!</span><span class="short">Hold it down!</span></button></div>`}
         <div class="bubble"${done ? '' : ' hidden'}><span class="tower"><span aria-hidden="true">📡</span> Tower:</span><span class="reply">${done ? esc(s.reply) : ''}</span></div>
       </li>`;
     return `<li class="fstep do${done ? ' done' : ' now'}${s.wait && !done ? ' waiting' : ''}" data-i="${i}">
@@ -98,8 +98,7 @@ async function towerAnswers(li) {
   busy = true;
   const steps = stepsOf(), i = +li.dataset.i, step = steps[i];
   const talk = li.querySelector('.talk');
-  talk.disabled = true; talk.classList.remove('talking');
-  li.querySelector('.talk-text').textContent = 'Over!';
+  talk.disabled = true; talk.classList.remove('talking'); talk.classList.add('over');
   radioStatic(0.25);
   await wait(700);
   const bubble = li.querySelector('.bubble');
@@ -114,24 +113,41 @@ async function towerAnswers(li) {
   busy = false;
   render();
 }
-// Hold the button while talking, like a real radio. A quick tap works too.
-$('fsteps').addEventListener('pointerdown', e => {
-  const talk = e.target.closest('.talk');
-  if (!talk || talk.disabled || busy) return;
-  e.preventDefault();
-  talking = true; stopReading(); hush();
+// Hold the button while talking, like a real radio, and let go when done.
+// On a touch screen the button takes the whole touch (touchstart with preventDefault), so the iPad's own long-press
+// gesture never starts: that gesture used to cancel the touch, which looked like letting go straight away.
+// The label changes by CSS class, not by swapping text under the finger.
+const HOLD_MS = 600;   // shorter than this is a tap, not talking
+let heldSince = 0, heldButton = null;
+function startTalk(talk) {
+  if (!talk || talk.disabled || busy || talking) return;
+  talking = true; heldSince = Date.now(); heldButton = talk;
+  stopReading(); hush();
+  talk.classList.remove('short');
   talk.classList.add('talking');
-  talk.querySelector('.talk-text').textContent = 'Talking…';
   radioStatic(0.12, 0.05);
-});
-const letGo = e => {
+}
+function endTalk({ cancelled = false } = {}) {
   if (!talking) return;
   talking = false;
-  const li = $('fsteps').querySelector('.talk.talking')?.closest('.fstep');
-  if (li) towerAnswers(li);
-};
-addEventListener('pointerup', letGo);
-addEventListener('pointercancel', letGo);
+  const talk = heldButton; heldButton = null;
+  if (!talk?.isConnected) return;
+  talk.classList.remove('talking');
+  if (cancelled) return;   // the device took the touch away: just wait for the next press
+  if (Date.now() - heldSince < HOLD_MS) {
+    talk.classList.add('short');
+    say('Hold the button down while you talk. Let go when you are done.');
+    return;
+  }
+  towerAnswers(talk.closest('.fstep'));
+}
+const talkOf = e => e.target.closest?.('.talk');
+$('fsteps').addEventListener('touchstart', e => { const t = talkOf(e); if (!t) return; e.preventDefault(); startTalk(t); }, { passive: false });
+addEventListener('touchend', () => endTalk());
+addEventListener('touchcancel', () => endTalk({ cancelled: true }));
+// A mouse or pen (a computer, or the parent trying it) uses pointer events instead.
+$('fsteps').addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; const t = talkOf(e); if (!t) return; e.preventDefault(); startTalk(t); });
+addEventListener('pointerup', e => { if (e.pointerType !== 'touch') endTalk(); });
 $('fsteps').addEventListener('contextmenu', e => { if (e.target.closest('.talk')) e.preventDefault(); });
 
 $('fsteps').addEventListener('click', e => {
