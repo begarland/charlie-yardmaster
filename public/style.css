@@ -174,3 +174,10 @@ h1, h2, p { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .landing, .btn.talk.talking, #landed { animation: none; } }
 
 .chip.copilot[aria-pressed="true"] { background: var(--green); color: #fff; }
+/* Auto steps: a bar along the bottom of the step fills while the kid does it */
+.fstep .pause { font-size: 22px; }
+.timebar { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: #e3eef8; }
+.timebar span { display: block; height: 100%; width: 0; background: var(--green); }
+.fstep.timing .timebar span { animation: fillbar linear forwards; }
+.fstep.paused .timebar span { animation-play-state: paused; background: #f3b33d; }
+@keyframes fillbar { to { width: 100%; } }
